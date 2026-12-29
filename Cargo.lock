@@ -2020,13 +2020,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "mgl-debrid"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "parking_lot",
+ "reqwest",
+ "rustls",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "mgl-engine"
 version = "0.1.0"
 dependencies = [
  "libc",
+ "mgl-debrid",
+ "mgl-feeds",
  "mgl-http",
  "mgl-media",
  "mgl-policy",
+ "mgl-sniffer",
+ "mgl-streaming",
  "mgl-torrent",
  "parking_lot",
  "proptest",
@@ -2038,6 +2056,17 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tokio-util",
+]
+
+[[package]]
+name = "mgl-feeds"
+version = "0.1.0"
+dependencies = [
+ "form_urlencoded",
+ "regex",
+ "roxmltree",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]
@@ -2080,6 +2109,13 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "mgl-sniffer"
+version = "0.1.0"
+dependencies = [
+ "url",
 ]
 
 [[package]]
