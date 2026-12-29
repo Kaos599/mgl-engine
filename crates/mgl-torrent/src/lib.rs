@@ -94,6 +94,9 @@ async fn read_bounded(path: &Path, max: usize) -> Result<Bytes> {
 }
 
 fn parse(raw: &str) -> Result<source::Source> {
+    if raw.starts_with(source::PRIVATE_PREFIX) {
+        return source::parse_source(raw);
+    }
     if !raw.contains("://")
         && !raw.to_ascii_lowercase().starts_with("magnet:")
         && !(raw.len() == 40 && raw.bytes().all(|b| b.is_ascii_hexdigit()))
@@ -108,6 +111,7 @@ fn settings(src: &source::Source, opts: &Options) -> Result<AddTorrentOptions> {
     let private = opts.private
         || match src {
             source::Source::Magnet(m) => m.discovery == source::Discovery::Private,
+            source::Source::PrivateMetainfo(_) => true,
             source::Source::Url(u) => source::restricted_magnet(u),
             _ => false,
         };
@@ -145,6 +149,7 @@ async fn resolve(
     opts: &mut AddTorrentOptions,
 ) -> Result<Bytes> {
     match src {
+        source::Source::PrivateMetainfo(data) => Ok(data.0.clone()),
         source::Source::File(p) => read_meta(Path::new(p)).await,
         source::Source::Url(url) => web::fetch_exact_source(url)
             .await
@@ -369,6 +374,8 @@ pub async fn verify(source: &str, output: &Path, options: &Options) -> Result<()
     let cache = output.join(storage::CACHE);
     let bytes = if cache.try_exists()? {
         storage::load(&cache, source).await?
+    } else if let source::Source::PrivateMetainfo(data) = &src {
+        data.0.clone()
     } else if let source::Source::File(p) = &src {
         read_meta(Path::new(p)).await?
     } else {
@@ -422,6 +429,22 @@ mod tests {
             librqbit::limits::burst_for(limit(512 * 1024).unwrap()).get(),
             64 * 1024
         );
+    }
+
+    #[test]
+    fn embedded_search_metainfo_forces_private_discovery() -> Result<()> {
+        let info =
+            "4:infod6:lengthi1e4:name1:x12:piece lengthi16384e6:pieces20:12345678901234567890ee";
+        let file = format!("d8:announce26:https://example.org/secret{info}");
+        let text = source::private_file(file.as_bytes())?;
+        assert!(source::restricted_magnet(&text));
+        let src = parse(&text)?;
+        assert!(!format!("{src:?}").contains("secret"));
+        let opts = settings(&src, &Options::default())?;
+        assert!(opts.private_discovery && opts.disable_web_seeds && opts.initial_peers.is_none());
+        assert!(source::private_file(format!("d{info}").as_bytes()).is_err());
+        assert!(parse("mgl-private:bad").is_err());
+        Ok(())
     }
 
     #[test]

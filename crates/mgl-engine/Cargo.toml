@@ -18,6 +18,7 @@ subtitles = ["mgl-media/subtitles"]
 
 sniffer = ["dep:mgl-sniffer"]
 feeds = ["dep:mgl-feeds"]
+search = ["dep:mgl-search"]
 streaming = ["torrent", "dep:mgl-streaming"]
 debrid = ["dep:mgl-debrid"]
 links = ["http"]
@@ -25,6 +26,7 @@ links = ["http"]
 [dependencies]
 mgl-sniffer = {path="../mgl-sniffer", optional=true}
 mgl-feeds = {path="../mgl-feeds", optional=true}
+mgl-search = { path = "../mgl-search", optional = true }
 mgl-streaming = {path="../mgl-streaming", optional=true}
 mgl-debrid = {path="../mgl-debrid", optional=true}
 mgl-policy = { path = "../mgl-policy" }

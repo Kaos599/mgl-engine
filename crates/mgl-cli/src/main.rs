@@ -1,3 +1,4 @@
+mod search;
 use clap::{Args, Parser, Subcommand};
 use mgl_engine::{
     CancellationToken, Engine, Error, Id, Request, Result, Schedule, State, http, torrent,
@@ -36,6 +37,14 @@ struct Common {
 }
 #[derive(Subcommand)]
 enum Command {
+    /// List built-in indexers, supported categories and default settings.
+    Indexers {
+        /// Include adult-only providers in the list.
+        #[arg(long)]
+        adult: bool,
+    },
+    /// Search configured indexes. Use --select TOKEN to download a match.
+    Search(Box<search::Args>),
     /// Download an HTTP(S) URL to a new file.
     Download {
         url: String,
@@ -169,9 +178,25 @@ fn default_file(url: &url::Url) -> PathBuf {
     }
 }
 async fn execute(cli: Cli) -> Result<(Value, u8)> {
-    let e = Engine::open(cli.state_dir)?;
+    if let Command::Indexers { adult } = cli.command {
+        return Ok((
+            json!(
+                mgl_engine::search::PROVIDERS
+                    .iter()
+                    .filter(|p| adult || !p.adult)
+                    .collect::<Vec<_>>()
+            ),
+            0,
+        ));
+    }
+    let e = Engine::open(&cli.state_dir)?;
     let mut code = 0;
     let (id, enqueue) = match cli.command {
+        Command::Indexers { .. } => unreachable!(),
+        Command::Search(args) => match search::execute(*args, &e).await? {
+            search::Outcome::Report(value, code) => return Ok((value, code)),
+            search::Outcome::Job(id, enqueue) => (id, enqueue),
+        },
         Command::Download {
             url,
             output,

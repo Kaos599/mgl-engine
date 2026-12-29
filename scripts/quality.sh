@@ -9,11 +9,11 @@ cargo tree --locked -p mgl-engine --edges normal --no-default-features --feature
 cargo tree --locked -p mgl-engine --edges normal --no-default-features --features torrent --prefix none > target/torrent-tree
 if grep -E '^(librqbit|mgl-torrent|roxmltree|aes |cbc )' target/http-tree ||
    grep -E '^(mgl-http|roxmltree|aes |cbc )' target/torrent-tree ||
-   grep -E '^(mgl-(media|feeds|debrid|streaming|sniffer)|jni |tauri |expo )' target/{http,torrent}-tree; then
+   grep -E '^(mgl-(media|feeds|search|debrid|streaming|sniffer)|jni |tauri |expo )' target/{http,torrent}-tree; then
     echo "Unexpected optional dependency" >&2
     exit 1
 fi
-cargo tree --locked -p mgl-engine --target armv7-linux-androideabi --edges normal --prefix none > target/mobile-tree
+cargo tree --locked -p mgl-engine --features search --target armv7-linux-androideabi --edges normal --prefix none > target/mobile-tree
 if grep -Ei '^(android[_-]|jni[- ]|ndk[- ]|expo |react-native|tauri[- ])' target/mobile-tree; then
     echo "Unexpected mobile framework dependency" >&2
     exit 1

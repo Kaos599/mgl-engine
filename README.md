@@ -46,6 +46,16 @@ mgl remove 2
 - Wait for `active: false` after a stop. Cancellation is terminal. Removal forgets a stopped record. Neither operation deletes published files. HTTP cancellation discards private partials. Torrents retain data and resume information. Verification requires an idle worker and a completed row.
 - `--json` prints a machine-readable result. Exit 0 indicates success or accepted intent. A background job can fail later. Exit 1 indicates a transfer, storage or verification failure, 2 invalid input, 3 missing ID, 4 ownership or state conflict, and 130 a graceful interruption. Clap usage errors go to standard error.
 
+## Search indexes
+
+```sh
+mgl indexers
+mgl search "Ubuntu 24.04" --category apps --indexer archive
+mgl --json search "Ubuntu" --indexer archive,linuxtracker --sort seeders --limit 20
+```
+
+The CLI searches the six Maglev defaults when no indexer is specified. Use `--indexer` to send the query only to selected sources. The [search guide](docs/search.md) covers provider selection, Jackett and Prowlarr credentials, filters, privacy and queuing a result with `--select`.
+
 ## Embed in Rust
 
 Point a dependency at the `mgl-engine` crate. The example pins a reviewed revision. Commit the consumer’s Cargo.lock for reproducible application builds. To track ongoing development, replace the `rev` field with `branch = "dev"`. No crate has been published by this project.
@@ -89,6 +99,7 @@ The [independent client](examples/sdk/src/main.rs) handles both protocols. Run `
 | `links` | Exposes the HTTP driver's share-link resolver at `mgl_engine::links`. HTTP itself uses these rules. |
 | `streaming` | Local partial torrent playback with `StreamServer` |
 | `sniffer` | Classify supplied media URLs, responses and observations without a browser |
+| `search` | Optional concurrent search, result selection and Torznab. Included in the CLI. |
 | `feeds` | RSS and Atom parsing, episode rules and selection. The caller owns polling and seen state. |
 | `debrid` | Five provider clients, token handling and pure job transitions. The host owns account storage and job execution. |
 | `media`, `subtitles` | MP4 tagging, Ogg Opus writing, lyrics and subtitle cue layout. Use `mgl-media` alone for offline processing. |

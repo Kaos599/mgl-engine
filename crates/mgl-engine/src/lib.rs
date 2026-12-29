@@ -13,6 +13,8 @@ pub use mgl_http::http_dl::share_link as links;
 #[cfg(any(feature = "media", feature = "subtitles"))]
 pub use mgl_media as media;
 pub use mgl_policy as policy;
+#[cfg(feature = "search")]
+pub use mgl_search as search;
 #[cfg(feature = "sniffer")]
 pub use mgl_sniffer as sniffer;
 #[cfg(feature = "streaming")]
@@ -401,7 +403,8 @@ impl Engine {
                     .validate_seed_limits()
                     .map_err(|_| Error::InvalidInput)?;
                 let lower = source.to_ascii_lowercase();
-                if !lower.starts_with("magnet:")
+                if !source.starts_with(torrent::source::PRIVATE_PREFIX)
+                    && !lower.starts_with("magnet:")
                     && !lower.starts_with("https://")
                     && !(source.len() == 40 && source.bytes().all(|c| c.is_ascii_hexdigit()))
                 {

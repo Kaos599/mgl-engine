@@ -3,6 +3,7 @@
 //! All functions are pure. They do not open sockets, schedule timers or inspect files.
 
 mod admission;
+pub mod network;
 mod schedule;
 pub mod scheduler;
 mod storage_guard;
