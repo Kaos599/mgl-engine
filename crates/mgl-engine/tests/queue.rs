@@ -265,6 +265,10 @@ async fn recovery_finishes_cancelled_http_cleanup() {
     let mut events = e.subscribe();
     e.run(CancellationToken::new(), false).await.unwrap();
     assert!(!stage.exists());
+    // Repeat with a crash between clearing active and retiring the metadata.
+    std::fs::create_dir(&stage).unwrap();
+    e.run(CancellationToken::new(), false).await.unwrap();
+    assert!(!stage.exists());
     assert!(matches!(
         events.try_recv(),
         Ok(Event::Changed(Job {

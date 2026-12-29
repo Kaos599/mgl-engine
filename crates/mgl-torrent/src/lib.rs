@@ -16,6 +16,7 @@ use std::{net::SocketAddr, num::NonZeroU32, path::Path, sync::Arc, time::Duratio
 use tokio::{io::AsyncReadExt, time::timeout};
 pub use tokio_util::sync::CancellationToken;
 
+mod guarded;
 pub mod source;
 mod storage;
 mod web;
@@ -198,10 +199,32 @@ pub async fn download_with_handle(
     cancel: CancellationToken,
     ready: impl FnOnce(Arc<ManagedTorrent>) + Send,
 ) -> Result<()> {
+    transfer(
+        source,
+        output,
+        options,
+        progress,
+        cancel,
+        ready,
+        guarded::Output::new,
+    )
+    .await
+}
+
+async fn transfer(
+    source: &str,
+    output: &Path,
+    options: &Options,
+    progress: impl Fn(Progress) + Send + Sync,
+    cancel: CancellationToken,
+    ready: impl FnOnce(Arc<ManagedTorrent>) + Send,
+    protect: impl FnOnce(std::fs::File) -> guarded::Output + Send,
+) -> Result<()> {
     let src = parse(source)?;
     let mut opts = settings(&src, options)?;
     ensure!(!cancel.is_cancelled(), "cancelled");
-    let _lock = storage::lock(output)?;
+    let ownership = protect(storage::lock(output)?);
+    opts.storage_factory = Some(ownership.factory());
     let token = CancellationToken::new();
     let _guard = token.clone().drop_guard();
     let session = Session::new_with_opts(
@@ -313,6 +336,7 @@ pub async fn download_with_handle(
     };
     let result = tokio::select! {biased; _=cancel.cancelled()=>Err(anyhow::anyhow!("cancelled")), result=run=>result};
     session.stop().await;
+    ownership.drain().await;
     result
 }
 

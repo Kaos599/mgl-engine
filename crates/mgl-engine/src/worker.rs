@@ -218,19 +218,26 @@ impl Engine {
         let lock = Arc::new(self.ownership()?);
         let recovered = {
             let db = self.db.lock();
-            let mut stmt = db.prepare("UPDATE jobs SET active=0,state=CASE WHEN state='running' THEN 'queued' ELSE state END WHERE active=1 RETURNING id,state")?;
-            stmt.query_map([], |row| {
-                Ok((row.get::<_, Id>(0)?, row.get::<_, String>(1)?))
-            })?
-            .collect::<rusqlite::Result<Vec<_>>>()?
+            let mut stmt = db.prepare("UPDATE jobs SET active=0,state=CASE WHEN state='running' THEN 'queued' ELSE state END WHERE active=1 RETURNING id")?;
+            stmt.query_map([], |row| row.get::<_, Id>(0))?
+                .collect::<rusqlite::Result<Vec<_>>>()?
         };
-        for (id, state) in recovered {
-            // A killed worker may never have acknowledged cancellation.
-            // Retry cleanup without making a missing volume block other jobs.
-            if state == "cancelled" {
+        for id in recovered {
+            self.emit(id);
+        }
+        // The old owner may have died after acknowledging a terminal state
+        // but before cleanup. Retry only jobs with remaining HTTP metadata.
+        #[cfg(feature = "http")]
+        for entry in fs::read_dir(&*self.dir)?.flatten() {
+            let name = entry.file_name();
+            if let Some(id) = name
+                .to_str()
+                .and_then(|n| n.strip_prefix("http-"))
+                .and_then(|suffix| suffix.parse::<Id>().ok())
+            {
+                // Missing removable volumes must not block unrelated jobs.
                 let _ = self.cleanup(id);
             }
-            self.emit(id);
         }
         let mut active: HashMap<Id, Active> = HashMap::new();
         let mut previous = self.config()?;

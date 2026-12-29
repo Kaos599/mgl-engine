@@ -3273,7 +3273,15 @@ mod tests {
             {
                 pause(&mut sock, Duration::from_millis(40)).await?;
             }
-            if breaks && at - start >= 256 * 1024 {
+            // In TailChecked the original lane finishes while the challenged
+            // request is pending. Leave less than one splittable part so that
+            // a newly free lane cannot race it with a second tail takeover.
+            if breaks
+                && match mode {
+                    Mode::TailChecked(_) => end - at <= MIN_PART_BYTES as usize / 2,
+                    _ => at - start >= 256 * 1024,
+                }
+            {
                 return Ok(());
             }
             if silent && at - start >= 1024 * 1024 {

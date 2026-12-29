@@ -113,13 +113,42 @@ fn private_directory(path: &Path) -> Result<(), Error> {
     Ok(())
 }
 
+// Unlike the legacy manager, the one-file adapter has a caller that may
+// commit completion in a separate database immediately after Ok(()).
+fn sync_directory(path: &Path) -> io::Result<()> {
+    #[cfg(unix)]
+    File::open(path)?.sync_all()?;
+    // Windows has no portable equivalent of fsync on a directory handle.
+    #[cfg(windows)]
+    let _ = path;
+    Ok(())
+}
+
+fn ensure_root(root: &Path) -> io::Result<()> {
+    let mut missing = 0;
+    for path in root.ancestors() {
+        if path.try_exists()? {
+            break;
+        }
+        missing += 1;
+    }
+    if missing != 0 {
+        std::fs::create_dir_all(root)?;
+        // Each new directory entry belongs to its parent.
+        for parent in root.ancestors().skip(1).take(missing) {
+            sync_directory(parent)?;
+        }
+    }
+    Ok(())
+}
+
 impl Job {
     fn open(r: &Request, create: bool) -> Result<Option<Self>, Error> {
         let file_name = r.output.file_name().ok_or(Error::Invalid)?;
         let base = std::path::absolute(&r.output)?;
         let parent = base.parent().ok_or(Error::Invalid)?;
         if create {
-            std::fs::create_dir_all(parent)?;
+            ensure_root(parent)?;
         }
         if !parent.try_exists()? {
             return Ok(None);
@@ -135,7 +164,7 @@ impl Job {
                 return Ok(None);
             }
             if create {
-                std::fs::create_dir_all(root)?;
+                ensure_root(&std::path::absolute(root)?)?;
             }
             digest.update(root.canonicalize()?.as_os_str().as_encoded_bytes());
         }
@@ -215,6 +244,37 @@ impl Job {
             return Err(Error::InvalidState);
         }
         Ok(())
+    }
+
+    fn sync_publication(&self, sync: impl Fn(&Path) -> io::Result<()>) -> Result<(), Error> {
+        // A cross-directory rename changes both directories. Persist the new
+        // name first. If either flush fails the receipt is left for replay.
+        sync(self.output.parent().ok_or(Error::InvalidState)?)?;
+        sync(&self.dir)?;
+        Ok(())
+    }
+
+    fn publish(
+        &self,
+        found: &Receipt,
+        sync: impl Fn(&Path) -> io::Result<()>,
+    ) -> Result<(), Error> {
+        let from = self.dir.join(NAME);
+        let receipt = self.store.join(RECEIPT);
+        publication::open_to_sync(&from)?.sync_all()?;
+        sync(&self.dir)?;
+        sync(self.dir.parent().ok_or(Error::InvalidState)?)?;
+        crate::meta::write_atomic(
+            &receipt,
+            &serde_json::to_vec(found).map_err(|_| Error::InvalidState)?,
+        )?;
+        // The legacy metadata writer tolerates filesystems without sync.
+        // Publication requires the receipt to survive before the move.
+        publication::open_to_sync(&receipt)?.sync_all()?;
+        sync(&self.store)?;
+        sync(self.store.parent().ok_or(Error::InvalidState)?)?;
+        crate::moves::rename_no_replace(&from, &self.output)?;
+        self.sync_publication(sync)
     }
 
     fn cleanup(self) -> Result<(), Error> {
@@ -353,10 +413,10 @@ pub async fn download_with_session(
     {
         return Err(Error::Invalid);
     }
-    if request.output.try_exists()? && request.state_dir.is_none() {
-        return Err(Error::Exists);
-    }
-    let job = Job::open(&request, true)?.ok_or(Error::InvalidState)?;
+    // After an interrupted publication even a standalone job may still
+    // have a receipt. Never create a job to adopt an unrelated output.
+    let existing = request.output.try_exists()?;
+    let job = Job::open(&request, !existing)?.ok_or(Error::Exists)?;
     let receipt = job.store.join(RECEIPT);
     if job.output.try_exists()? {
         let saved = std::fs::read(&receipt)
@@ -366,6 +426,10 @@ pub async fn download_with_session(
         let found = checked(&job.output, request.sha256.as_deref(), &stop).await?;
         if saved != found {
             return Err(Error::Exists);
+        }
+        crate::file_io(|| job.sync_publication(sync_directory))?;
+        if request.state_dir.is_none() {
+            job.cleanup()?;
         }
         progress(Progress {
             downloaded: found.len,
@@ -485,14 +549,55 @@ pub async fn download_with_session(
     if stop.is_cancelled() {
         return Err(Error::Cancelled);
     }
-    // A kill between this rename and the caller's queue commit is recoverable.
-    crate::meta::write_atomic(
-        &receipt,
-        &serde_json::to_vec(&found).map_err(|_| Error::InvalidState)?,
-    )?;
-    crate::moves::rename_no_replace(&from, &job.output)?;
+    crate::file_io(|| job.publish(&found, sync_directory))?;
     if request.state_dir.is_none() {
         job.cleanup()?;
     }
     Ok(())
+}
+
+#[cfg(all(test, unix))]
+mod durability_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn failed_publication_barriers_preserve_staging_or_replay_receipt() {
+        for standalone in [false, true] {
+            let root = tempfile::tempdir().unwrap();
+            let request = Request {
+                url: "https://example.invalid/test".into(),
+                output: root.path().join("subdir/nested/artifact"),
+                state_dir: (!standalone).then(|| root.path().join("private/queue")),
+                ..Request::default()
+            };
+            let job = Job::open(&request, true).unwrap().unwrap();
+            let staged = job.dir.join(NAME);
+            let receipt = job.store.join(RECEIPT);
+            std::fs::write(&staged, b"complete").unwrap();
+            let stop = CancellationToken::new();
+            let found = checked(&staged, None, &stop).await.unwrap();
+
+            let first = job.publish(&found, |path| {
+                if path == job.store && receipt.exists() {
+                    return Err(io::Error::other("receipt directory sync failed"));
+                }
+                sync_directory(path)
+            });
+            assert!(matches!(first, Err(Error::Storage(_))));
+            assert!(staged.exists() && !job.output.exists());
+
+            let second = job.publish(&found, |path| {
+                if job.output.exists() && Some(path) == job.output.parent() {
+                    return Err(io::Error::other("output directory sync failed"));
+                }
+                sync_directory(path)
+            });
+            assert!(matches!(second, Err(Error::Storage(_))));
+            assert!(job.output.exists() && !staged.exists() && receipt.exists());
+            drop(job);
+            download(request.clone(), stop, |_| {}).await.unwrap();
+            assert_eq!(std::fs::read(&request.output).unwrap(), b"complete");
+            assert_eq!(receipt.exists(), !standalone);
+        }
+    }
 }

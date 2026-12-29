@@ -12,6 +12,8 @@ Set `only_files` to nonempty zero-based file indices. A piece can straddle a sel
 
 ## Recovery
 
+The adapter [wraps the filesystem backend](../crates/mgl-torrent/src/guarded.rs) and keeps a shared reference to the output lock for every active operation. Storage objects keep only weak references between calls, including after pause, retry or a transition from initialization to live transfer. At shutdown the adapter rejects new I/O and waits for the last active operation to release the lock. This covers a synchronous resize or write that outlasts the session’s one-second shutdown delay. Dropping a transfer future also closes access, but cannot wait. Another transfer may report a busy directory until the pending call finishes. For a clean handoff, cancel the token and await the transfer. A stalled filesystem can delay cancellation indefinitely.
+
 A successful metadata resolution creates an atomically installed `.mgl.resume` file before opening payloads. The versioned record has a SHA-256 checksum over the exact original source string and torrent bytes. It detects accidental corruption and changes in source, including tracker changes. It does not authenticate local files. Maglev's JSON session store and fast-resume bitfields remain in the fork. The portable wrapper uses the engine queue for job state and a full piece recheck on each open. This avoids trusting stale bitfields after a crash. Rechecking large payloads costs disk I/O. A missing local torrent file can be recovered from the record. A replacement with a different info hash fails closed. Verification reads selected pieces without repairing or resizing files. Preserve partial data when cancelling, and resume by running the same source and directory again.
 
 ## Provenance and adaptations
