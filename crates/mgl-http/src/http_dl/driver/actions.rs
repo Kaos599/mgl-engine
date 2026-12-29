@@ -13,6 +13,17 @@ impl Downloads {
         url: &str,
         options_json: &str,
     ) -> Result<AddedDownload, EngineError> {
+        self.add_inner(url, options_json, false)
+    }
+
+    // The standalone adapter must have a durable transfer identity before
+    // sending a probe. Keep the legacy manager's optional receipt contract.
+    pub(super) fn add_inner(
+        self: &Arc<Self>,
+        url: &str,
+        options_json: &str,
+        require_receipt: bool,
+    ) -> Result<AddedDownload, EngineError> {
         let mut opts = parse_options(options_json)?;
         if opts.restore_from_backup && (!opts.paused || opts.duplicate_action.is_some()) {
             return Err(EngineError::new(
@@ -339,6 +350,12 @@ impl Downloads {
                 .as_deref()
                 .map(|token| (id.as_str(), token)),
         );
+        if require_receipt && transfer_instance.is_none() {
+            return Err(EngineError::new(
+                ErrorCode::StorageUnavailable,
+                "Could not persist the HTTP transfer identity",
+            ));
+        }
         if defer_probe || block.is_some() {
             // Paused on add: the probe runs when the transfer starts (`transfer` probes an unnamed record).
             return Ok(AddedDownload {
