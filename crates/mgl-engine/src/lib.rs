@@ -127,6 +127,15 @@ pub struct Config {
     /// A host policy hold. Restoring connectivity never resumes user-paused jobs.
     pub offline: bool,
 }
+/// Atomic partial change. Absent fields retain the latest committed value.
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+pub struct ConfigPatch {
+    pub parallelism: Option<u16>,
+    pub download_bps: Option<u32>,
+    pub upload_bps: Option<u32>,
+    pub offline: Option<bool>,
+}
+
 impl Default for Config {
     fn default() -> Self {
         Self {
@@ -240,6 +249,14 @@ fn private_dir(path: &Path) -> Result<PathBuf> {
     }
     Ok(path.canonicalize()?)
 }
+// Apple and Windows filesystems commonly alias case and composition variants.
+// Prefer a false conflict on case-sensitive volumes over two writers.
+#[cfg(any(windows, target_os = "macos", target_os = "ios"))]
+fn reservation_key(path: &Path) -> Result<PathBuf> {
+    let value = path.to_str().ok_or(Error::InvalidInput)?.to_uppercase();
+    let nfc = icu_normalizer::ComposingNormalizerBorrowed::new_nfc();
+    Ok(nfc.normalize(&value).into_owned().into())
+}
 impl Engine {
     /// Use a dedicated local directory, private to the user (Unix mode 0700).
     /// SQLite transactions and an OS lock coordinate independent client processes.
@@ -303,20 +320,48 @@ impl Engine {
         }
     }
     pub fn config(&self) -> Result<Config> {
+        Self::read_config(&self.db.lock())
+    }
+    fn read_config(db: &Connection) -> Result<Config> {
         let data: String =
-            self.db
-                .lock()
-                .query_row("SELECT value FROM settings WHERE id=1", [], |r| r.get(0))?;
+            db.query_row("SELECT value FROM settings WHERE id=1", [], |r| r.get(0))?;
         let config: Config = serde_json::from_str(&data)?;
         Self::validate(config)?;
         Ok(config)
     }
     fn validate(config: Config) -> Result<()> {
-        if !(1..=64).contains(&config.parallelism) {
+        if !(1..=64).contains(&config.parallelism)
+            || [config.download_bps, config.upload_bps]
+                .into_iter()
+                .any(|rate| rate != 0 && rate < u32::from(config.parallelism))
+        {
             return Err(Error::InvalidInput);
         }
         Ok(())
     }
+    /// Update independent fields without losing a concurrent offline hold.
+    pub fn update_config(&self, patch: ConfigPatch) -> Result<Config> {
+        let mut db = self.db.lock();
+        let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let current = Self::read_config(&tx)?;
+        let next = Config {
+            parallelism: patch.parallelism.unwrap_or(current.parallelism),
+            download_bps: patch.download_bps.unwrap_or(current.download_bps),
+            upload_bps: patch.upload_bps.unwrap_or(current.upload_bps),
+            offline: patch.offline.unwrap_or(current.offline),
+        };
+        Self::validate(next)?;
+        tx.execute(
+            "UPDATE settings SET value=?1 WHERE id=1",
+            [serde_json::to_string(&next)?],
+        )?;
+        tx.commit()?;
+        drop(db);
+        let _ = self.events.send(Event::Configured(next));
+        Ok(next)
+    }
+
+    /// Replace every setting. Use update_config for partial changes.
     pub fn configure(&self, config: Config) -> Result<()> {
         Self::validate(config)?;
         self.db.lock().execute(
@@ -370,6 +415,21 @@ impl Engine {
         }
         let parent = existing.canonicalize()?.join(suffix);
         *path = parent.join(name);
+        #[cfg(any(windows, target_os = "macos", target_os = "ios"))]
+        {
+            let key = reservation_key(path)?;
+            let state = reservation_key(&self.dir)?;
+            if key.starts_with(&state) || state.starts_with(&key) {
+                return Err(Error::InvalidInput);
+            }
+            let mut stmt = tx.prepare("SELECT output FROM jobs")?;
+            for other in stmt.query_map([], |row| row.get::<_, String>(0))? {
+                let other = reservation_key(Path::new(&other?))?;
+                if key.starts_with(&other) || other.starts_with(&key) {
+                    return Err(Error::Conflict);
+                }
+            }
+        }
         if path.starts_with(&*self.dir) || self.dir.starts_with(&*path) || path.is_symlink() {
             return Err(Error::InvalidInput);
         }
@@ -384,6 +444,7 @@ impl Engine {
                 }
             }
         }
+        #[cfg(not(any(windows, target_os = "macos", target_os = "ios")))]
         if protocol == "torrent" {
             let mut rows = tx.prepare("SELECT output FROM jobs")?;
             for other in rows.query_map([], |r| r.get::<_, String>(0))? {

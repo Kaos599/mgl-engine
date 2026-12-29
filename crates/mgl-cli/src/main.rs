@@ -263,26 +263,20 @@ async fn execute(cli: Cli) -> Result<(Value, u8)> {
             upload_bps,
             offline,
         } => {
-            let mut c = e.config()?;
-            if let Some(n) = parallelism {
-                c.parallelism = n;
-            }
-            if let Some(n) = download_bps {
-                c.download_bps = n;
-            }
-            if let Some(n) = upload_bps {
-                c.upload_bps = n;
-            }
-            if let Some(v) = offline {
-                c.offline = v;
-            }
-            if parallelism.is_some()
-                || download_bps.is_some()
-                || upload_bps.is_some()
-                || offline.is_some()
+            let c = if parallelism.is_none()
+                && download_bps.is_none()
+                && upload_bps.is_none()
+                && offline.is_none()
             {
-                e.configure(c)?;
-            }
+                e.config()?
+            } else {
+                e.update_config(mgl_engine::ConfigPatch {
+                    parallelism,
+                    download_bps,
+                    upload_bps,
+                    offline,
+                })?
+            };
             return Ok((json!(c), 0));
         }
         Command::Pause { id } => {

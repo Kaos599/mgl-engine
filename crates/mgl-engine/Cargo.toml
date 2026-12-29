@@ -47,3 +47,6 @@ proptest = "1"
 [[example]]
 name = "queue_bench"
 required-features = ["http"]
+
+[target.'cfg(any(windows, target_os = "macos", target_os = "ios"))'.dependencies]
+icu_normalizer = { version = "2.4", default-features = false, features = ["compiled_data"] }

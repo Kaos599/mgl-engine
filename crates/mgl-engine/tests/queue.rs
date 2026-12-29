@@ -196,3 +196,81 @@ fn cannot_create_directories_inside_reserved_outputs() {
     ));
     assert!(!output.exists());
 }
+
+#[test]
+fn partial_updates_preserve_offline_and_reject_unsplittable_limits() {
+    let (root, owner, _) = setup();
+    let other = Engine::open(root.path().join("state")).unwrap();
+    let gate = std::sync::Barrier::new(2);
+    std::thread::scope(|s| {
+        s.spawn(|| {
+            gate.wait();
+            owner
+                .update_config(ConfigPatch {
+                    offline: Some(true),
+                    ..Default::default()
+                })
+                .unwrap();
+        });
+        gate.wait();
+        other
+            .update_config(ConfigPatch {
+                parallelism: Some(3),
+                ..Default::default()
+            })
+            .unwrap();
+    });
+    let expected = Config {
+        offline: true,
+        parallelism: 3,
+        ..Default::default()
+    };
+    assert_eq!(owner.config().unwrap(), expected);
+    assert!(matches!(
+        other.update_config(ConfigPatch {
+            download_bps: Some(2),
+            ..Default::default()
+        }),
+        Err(Error::InvalidInput)
+    ));
+    assert_eq!(other.config().unwrap(), expected);
+}
+
+#[cfg(any(windows, target_os = "macos", target_os = "ios"))]
+#[test]
+fn case_aliases_cannot_create_overlapping_reservations() {
+    let (root, e, _) = setup();
+    for path in ["OUT", "OUT/payload.bin"] {
+        assert!(matches!(
+            e.enqueue(request(&root.path().join(path)), Schedule::default()),
+            Err(Error::Conflict)
+        ));
+    }
+    assert!(!root.path().join("OUT").exists());
+}
+
+#[cfg(feature = "http")]
+#[tokio::test]
+async fn recovery_finishes_cancelled_http_cleanup() {
+    let (root, e, id) = setup();
+    let dir = root.path().join("state");
+    let stage = dir.join(format!("http-{id}"));
+    std::fs::create_dir(&stage).unwrap();
+    let db = rusqlite::Connection::open(dir.join("queue.sqlite3")).unwrap();
+    db.execute(
+        "UPDATE jobs SET state='cancelled', active=1 WHERE id=?1",
+        [id],
+    )
+    .unwrap();
+    let mut events = e.subscribe();
+    e.run(CancellationToken::new(), false).await.unwrap();
+    assert!(!stage.exists());
+    assert!(matches!(
+        events.try_recv(),
+        Ok(Event::Changed(Job {
+            state: State::Cancelled,
+            active: false,
+            ..
+        }))
+    ));
+}

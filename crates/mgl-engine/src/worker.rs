@@ -216,7 +216,22 @@ impl Engine {
     /// this method for graceful shutdown. A new owner recovers interrupted work.
     pub async fn run(&self, stop: CancellationToken, stay_open: bool) -> Result<()> {
         let lock = Arc::new(self.ownership()?);
-        self.db.lock().execute("UPDATE jobs SET active=0,state=CASE WHEN state='running' THEN 'queued' ELSE state END WHERE active=1",[])?;
+        let recovered = {
+            let db = self.db.lock();
+            let mut stmt = db.prepare("UPDATE jobs SET active=0,state=CASE WHEN state='running' THEN 'queued' ELSE state END WHERE active=1 RETURNING id,state")?;
+            stmt.query_map([], |row| {
+                Ok((row.get::<_, Id>(0)?, row.get::<_, String>(1)?))
+            })?
+            .collect::<rusqlite::Result<Vec<_>>>()?
+        };
+        for (id, state) in recovered {
+            // A killed worker may never have acknowledged cancellation.
+            // Retry cleanup without making a missing volume block other jobs.
+            if state == "cancelled" {
+                let _ = self.cleanup(id);
+            }
+            self.emit(id);
+        }
         let mut active: HashMap<Id, Active> = HashMap::new();
         let mut previous = self.config()?;
         loop {
