@@ -22,8 +22,7 @@ function visible() {
 }
 const limit = setTimeout(() => {
   console.error('Missing console prompt', flow[0], visible());
-  terminal.kill();
-  process.exitCode = 1;
+  process.exit(1);
 }, 60000);
 terminal.onData(data => {
   screen.write(data, () => {
@@ -36,6 +35,8 @@ terminal.onData(data => {
 });
 terminal.onExit(({exitCode}) => {
   clearTimeout(limit);
-  screen.dispose();
-  if (flow.length || exitCode) process.exitCode = 1;
+  // node-pty can retain a Windows helper thread after the child exited.
+  // Always require a clean child exit and every expected screen.
+  console.log('Maglev exit code', exitCode, 'remaining prompts', flow.length);
+  process.exit(flow.length || exitCode !== 0 ? 1 : 0);
 });

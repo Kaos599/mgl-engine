@@ -63,7 +63,7 @@ List shortcuts accept lowercase and uppercase. In a field, printable keys enter 
 | Suggestions | Enter on empty query, navigate, Enter or Esc | UI and PTY check the menu, cancellation and return. Choosing a sample searches selected sources. |
 | Results and source status | / to edit, Esc to cancel, [ and ] to page, Enter to review or edit an empty result | Search, PTY and UI check progress, empty results, failed sources, stale responses and pagination. |
 | Sort and category menus | S or C, navigate, Enter or Esc | PTY changes sort and category. UI checks that a provider change requires fresh confirmation of a previous title. |
-| Indexers | Space toggles, D restores defaults, Enter opens editor | UI and PTY check saved IDs, empty selection, no automatic resubmission and Torznab routing. |
+| Indexers | Space toggles, D restores defaults, Enter opens editor | UI and PTY check narrow warning visibility after a toggle, saved IDs, empty selection, no automatic resubmission and Torznab routing. |
 | Result and batch review | Space marks, D reviews selected rows, Enter submits, Esc backs out or stops after the current item | UI and PTY check one and multiple selections, duplicate names, partial failure, retained marks and retry. |
 | Direct source | A, type or paste, Enter | UI and PTY check HTTP(S), quoted local torrent paths, v1 hashes, malformed magnets and rejection of accidental path searches. |
 | File or folder review | Edit name, Ctrl+P on a manual torrent, Ctrl+S on HTTP, Enter, Esc | UI and PTY check destination conflicts, private discovery, digest settings and confirmation. |
@@ -72,7 +72,7 @@ List shortcuts accept lowercase and uppercase. In a field, printable keys enter 
 | Confirmation | X cancels, D removes, Y confirms, Esc or another response declines | UI and PTY verify explicit confirmation and retention after decline. |
 | Media URL, result and MIME fields | M, Enter to edit URL, H for MIME, D to review download | UI and PTY check local classification, manifests, redaction and return without a download. |
 | Settings and number editor | Comma, arrows, Space or Enter, Ctrl+U, number, Enter or Esc | UI and PTY check the settings table below. |
-| Resize and exit | Resize below 46 × 16 then enlarge, Q from a list, Ctrl+C including during submission | PTY and UI check resize notice, terminal restoration, cancellation and recoverable queued work. |
+| Resize and exit | Resize below 46 × 16 then enlarge, Q from a list, Ctrl+C including during submission | PTY and UI check the resize notice, blocked hidden edits, terminal restoration, cancellation and recoverable queued work. |
 
 ## Saved settings
 

@@ -115,6 +115,47 @@ async fn landing_input_help_and_safe_paste() {
 }
 
 #[tokio::test]
+async fn narrow_indexer_and_worker_hints_survive_notices() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = open(&dir);
+    let narrow = |app: &App| {
+        let mut screen = Terminal::new(TestBackend::new(46, 16)).unwrap();
+        screen.draw(|frame| view::draw(frame, app)).unwrap();
+        screen
+            .backend()
+            .buffer()
+            .content
+            .iter()
+            .map(|cell| cell.symbol())
+            .collect::<String>()
+    };
+    keys(&mut app, &[Key::Tab]);
+    let text = narrow(&app);
+    assert!(text.contains("W Help") && !text.contains("W Start"));
+    app.notice = press(&mut app, Char('w')).unwrap_err();
+    assert!(narrow(&app).contains("maglev run --watch"));
+    keys(&mut app, &[Char('i')]);
+    app.at[2] = app
+        .backend
+        .indexers
+        .iter()
+        .position(|p| p.warning.is_some())
+        .unwrap();
+    keys(&mut app, &[Char(' ')]);
+    let text = narrow(&app);
+    assert!(text.contains("Malware risk. Check names and sizes."));
+    assert!(text.contains("Indexer selection saved"));
+    for (index, max) in [(0, 64), (4, 32), (7, 100), (8, 60)] {
+        for n in [0, max + 1] {
+            assert_eq!(
+                app.setting(index, Some(n)).unwrap_err(),
+                format!("Choose a value from 1 to {max}.")
+            );
+        }
+    }
+}
+
+#[tokio::test]
 async fn settings_save_exact_rates_and_terminal_defaults() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = open(&dir);

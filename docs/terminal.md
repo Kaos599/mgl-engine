@@ -1,6 +1,6 @@
 # Maglev terminal download manager
 
-Launch `maglev` in a UTF-8 terminal or run `maglev tui`. The Ratatui frontend and the Rust engine run in the same process. The native executable needs no language runtime, browser or background service. Use 80 × 24 cells or larger for comfortable reading. Below 46 × 16 the display asks you to resize. For unattended sessions use the [JSON CLI](agents.md).
+Launch `maglev` in a UTF-8 terminal or run `maglev tui`. The Ratatui frontend and the Rust engine run in the same process. The native executable needs no language runtime, browser or background service. Use 80 × 24 cells or larger for comfortable reading. Below 46 × 16 the display asks you to resize and ignores ordinary input. Ctrl+C still exits and Esc still stops an active batch after the current item. For unattended sessions use the [JSON CLI](agents.md).
 
 ![Maglev train, search field and shortcuts](images/maglev.png)
 
@@ -33,7 +33,7 @@ Press **T** to inspect the queue. The train shows progress when a total is known
 | --- | --- |
 | P / R | Pause or resume the selected job |
 | X / D | Cancel or remove after confirming with Y |
-| V | Verify a completed transfer while the worker is idle |
+| V | Verify a completed transfer with no active jobs. Stop any external watch worker first |
 | W | Start the worker for all ready jobs |
 | Enter | Pause a queued or running job, resume a paused or failed one, or verify a completed one |
 

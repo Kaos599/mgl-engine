@@ -7,7 +7,16 @@ from the same terminal. Maglev gives you an interactive Rust TUI and a JSON
 command line for scripting. Use built-in indexers or connect Jackett and
 Prowlarr through Torznab.
 
+## Run the standalone download
+
+If you downloaded a ZIP, verify its SHA-256 against the release checksums before extracting it. Check the extracted files with `sha256sum -c SHA256SUMS` on Linux or `shasum -a 256 -c SHA256SUMS` on macOS. In PowerShell compare `Get-FileHash .\maglev.exe -Algorithm SHA256` with its entry in `SHA256SUMS`. Development builds lack Apple notarization and Windows publisher signatures. Respect your operating system's trust warnings.
+
+On Linux and macOS run `chmod +x maglev` and `./maglev --version`. In PowerShell run `.\maglev.exe --version`. Omit `--version` to open the terminal. This path needs no package manager.
+
 ## Install with npm or Bun
+
+Check your installer architecture with `node -p "process.platform + '-' + process.arch"` or `bun -e "console.log(process.platform + '-' + process.arch)"`. For `linux-x64` or `linux-arm64` add `-musl` to the package suffix. For `darwin` and `win32` use the reported suffix unchanged. Bun can accept an incompatible architecture. Confirm with `maglev --version` after installation.
+
 
 This package targets `x86_64-unknown-linux-musl`. Use the tarball that matches
 your system. In the directory containing the verified download, choose one
@@ -31,6 +40,8 @@ If your shell cannot find Maglev, check `npm prefix -g` (the command is under
 For a local project install, omit `-g` and run `./node_modules/.bin/maglev`.
 
 ## First session
+
+By default the queue and preferences live in `.mgl` under the current directory. Changing directories can open a fresh queue with six public indexers enabled. To keep one queue, set `export MGL_STATE_DIR="$HOME/.mgl"` on Unix or `$env:MGL_STATE_DIR = Join-Path $HOME '.mgl'` in PowerShell before first use and in each new shell. For an existing queue, use its absolute directory instead. CLI search has separate source options. Use `--indexer` to choose one explicitly.
 
 Run `maglev` to open the terminal interface. Search for a title or paste
 an HTTP(S) URL, magnet link or local `.torrent` path. Review the suggested

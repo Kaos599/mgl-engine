@@ -834,9 +834,7 @@ impl App {
                 Tab::Transfers => {
                     if k == Key::Char('w') {
                         if self.snapshot.worker == "external" {
-                            return Err(
-                                "External worker mode. Run maglev run --watch separately.".into()
-                            );
+                            return Err("External worker mode · maglev run --watch".into());
                         }
                         return self.action(None, 0);
                     }
@@ -1045,6 +1043,7 @@ fn interact(app: &mut App, stop: mgl_engine::CancellationToken) -> io::Result<()
     let start = Instant::now();
     let mut poll = start;
     let mut dirty = true;
+    let mut controls_visible = false;
     while !app.quit && !stop.is_cancelled() {
         if !app.rx.is_empty() {
             app.receive();
@@ -1062,12 +1061,25 @@ fn interact(app: &mut App, stop: mgl_engine::CancellationToken) -> io::Result<()
             (start.elapsed().as_millis() / 100) as u64
         };
         if dirty || (app.tick > 0 && app.mode == Mode::Query) {
-            terminal.draw(|frame| view::draw(frame, app))?;
+            let area = terminal.draw(|frame| view::draw(frame, app))?.area;
+            controls_visible = view::fits(area.width, area.height);
             dirty = false;
         }
         if event::poll(Duration::from_millis(100))? {
             let e = event::read()?;
             dirty = true;
+            // Never submit an invisible field or confirm a hidden operation.
+            // Check both the last frame and the live size for queued resize events.
+            let size = terminal.size()?;
+            if !controls_visible || !view::fits(size.width, size.height) {
+                let quit = matches!(&e, Event::Key(key)
+                    if key.code == Key::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL));
+                let stop_batch =
+                    app.batch.is_some() && matches!(&e, Event::Key(key) if key.code == Key::Esc);
+                if !quit && !stop_batch {
+                    continue;
+                }
+            }
             if let Err(message) = app.input(e) {
                 app.notice = message;
             }

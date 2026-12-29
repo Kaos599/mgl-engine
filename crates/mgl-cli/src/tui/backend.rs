@@ -109,7 +109,7 @@ fn message(error: Error) -> String {
     match error {
         Error::Busy => "Another worker owns the queue.",
         Error::Missing => "The job is no longer available.",
-        Error::InvalidState => "This action is unavailable in the current state.",
+        Error::InvalidState => "Unavailable in the current state.",
         Error::Conflict => "This destination is already reserved.",
         Error::InvalidInput => "Check the settings, source and destination.",
         Error::Integrity => "File verification failed.",

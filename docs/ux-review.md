@@ -22,7 +22,7 @@ This keyboard walkthrough asks 50 practical questions about the native terminal 
 | 6 | Can I check Settings without losing an unfinished title? | Visible | Shift+Tab opens Settings from Search. Tab returns with the draft intact. Esc exits the editor and discards the draft. | PTY narrow, inspect `switch` and `input` |
 | 7 | How do I clear or correct a long paste? | Guide | Ctrl+U clears the field. Use Home, End, arrows, Backspace and Delete for edits. Paste one line up to 8192 bytes. | Test source `landing_input_help_and_safe_paste` |
 | 8 | How do I jump through a long list? | Guide | Use ↑ and ↓ or K and J. Page Up and Page Down move eight rows. Home and End jump to the extremes. | Inspect `HELP` and `step` |
-| 9 | How small can I make the window? | Visible | At 46 × 16 the launch shortcuts still fit. Smaller windows request a resize. Widen for more columns and controls. | PTY narrow, paging and small |
+| 9 | How small can I make the window? | Visible | At 46 × 16 the launch shortcuts still fit. Smaller windows request a resize and block ordinary input. Ctrl+C still works. Widen for more columns and controls. | PTY narrow, paging, resize and small |
 | 10 | How do I exit from a field or list? | Visible | Press Ctrl+C in either. Q exits from a list. In an editor, Q types a character. | PTY small and launch, inspect `input` |
 
 ## Search and privacy
@@ -89,12 +89,14 @@ This keyboard walkthrough asks 50 practical questions about the native terminal 
 
 - All supported widths show Settings and Keys. The editor hints at Esc and Ctrl+U while typing. Tab changes preserve an unfinished title.
 - F2 opens Indexers without transmitting the title. The defaults action identifies its public sources. The HTTP review distinguishes a remote torrent file from opening a torrent.
+- At 40 × 12, Enter could submit a hidden download or change a saved setting behind the resize message. The TUI now ignores ordinary keys and paste until the form is visible. Ctrl+C still exits.
+- Indexer risk warnings stay visible after a toggle, even at 46 × 16. Invalid numeric settings show their valid range. In external worker mode W explains how to launch the worker separately.
 - Narrow transfer screens now show controls for the selected state. The confirmation identifies the affected file and explains permanence.
 - A destination picker, per-file torrent selection and scheduling have no in-session controls. Questions 26, 29 and 30 give the available command paths. Cancellation has no undo, and playlist assembly is unavailable.
 
 ## Evidence and reproduction
 
-**PTY** marks a path exercised against the native Linux binary with temporary state and loopback fixtures. No live search service or public swarm was involved. All nine [terminal harness](../scripts/terminal_test.py) cases passed. Each label below identifies one case.
+**PTY** marks a path exercised against the native Linux binary with temporary state and loopback fixtures. No live search service or public swarm was involved. The [terminal harness](../scripts/terminal_test.py) covers the following cases. Each label below identifies one case.
 
 | Label | Test name after `test_` |
 | --- | --- |
@@ -102,6 +104,7 @@ This keyboard walkthrough asks 50 practical questions about the native terminal 
 | inventory | `documented_command_inventory` |
 | disabled | `indexers_can_be_cleared_without_falling_back_to_public_search` |
 | paging | `search_paging_resize_and_help` |
+| resize | `resize_prompt_blocks_hidden_edits_but_allows_exit` and `resize_blocks_hidden_transfer_confirmation` |
 | batch | `external_torrent_selection_and_controls` |
 | settings | `settings_and_media_across_processes` |
 | single | `shortcuts_and_single_result` |

@@ -283,6 +283,13 @@ fn table(
         put(f, 2, h - 6, 13, &format!("{}/{}", at + 1, len), CYAN)
     }
 }
+fn warning(text: &str, width: u16) -> &str {
+    if text.width() <= usize::from(width) {
+        text
+    } else {
+        "Malware risk. Check names and sizes."
+    }
+}
 fn results(f: &mut Frame, a: &App) {
     let Rect {
         width: w,
@@ -296,10 +303,11 @@ fn results(f: &mut Frame, a: &App) {
         3,
         w - 4,
         &format!(
-            "{:?} · {:?} · {} sources · Page {}",
+            "{:?} · {:?} · {} source{} · Page {}",
             a.category,
             a.sort,
             a.prefs.indexers.len(),
+            if a.prefs.indexers.len() == 1 { "" } else { "s" },
             a.page
         ),
         CYAN,
@@ -383,11 +391,13 @@ fn results(f: &mut Frame, a: &App) {
         } else {
             "Space Mark  D Batch  Enter Review  [] Page"
         },
-        hit.warning.unwrap_or(&format!(
-            "{} marked · {} results",
-            a.marks.len(),
-            a.hits().len()
-        )),
+        hit.warning
+            .map(|text| warning(text, w - 4))
+            .unwrap_or(&format!(
+                "{} marked · {} results",
+                a.marks.len(),
+                a.hits().len()
+            )),
     );
 }
 fn transfers(f: &mut Frame, a: &App) {
@@ -500,24 +510,28 @@ fn transfers(f: &mut Frame, a: &App) {
             );
         }
     }
-    footer(
-        f,
-        a,
-        if w >= 68 {
-            "P Pause  R Resume  X Cancel  V Verify  D Remove  W Start worker"
-        } else if jobs.is_empty() {
-            "A Add transfer  W Start worker"
-        } else {
-            match jobs.get(a.at[1]).map(|j| j.state) {
-                Some(State::Complete) => "V Verify  D Remove  W Start worker",
-                Some(State::Cancelled) => "D Remove  W Start worker",
-                Some(State::Running) => "P Pause  X Cancel",
-                Some(State::Queued) => "W Start worker  P Pause  X Cancel",
-                _ => "R Resume  X Cancel  D Remove  W Start",
-            }
-        },
-        &context,
-    )
+    let worker = if a.snapshot.worker == "external" {
+        "W Help"
+    } else {
+        "W Start worker"
+    };
+    let keys = if w >= 68 {
+        format!("P Pause  R Resume  X Cancel  V Verify  D Remove  {worker}")
+    } else if jobs.is_empty() {
+        format!("A Add transfer  {worker}")
+    } else {
+        match jobs.get(a.at[1]).map(|j| j.state) {
+            Some(State::Complete) => format!("V Verify  D Remove  {worker}"),
+            Some(State::Cancelled) => format!("D Remove  {worker}"),
+            Some(State::Running) => "P Pause  X Cancel".into(),
+            Some(State::Queued) => format!("{worker}  P Pause  X Cancel"),
+            _ => format!(
+                "R Resume  X Cancel  D Remove  {}",
+                worker.trim_end_matches(" worker")
+            ),
+        }
+    };
+    footer(f, a, &keys, &context)
 }
 fn progress(j: &mgl_engine::Job) -> Option<u16> {
     if j.state == State::Complete {
@@ -545,14 +559,12 @@ fn indexers(f: &mut Frame, a: &App) {
         ),
         TEXT,
     );
-    put(
-        f,
-        2,
-        3,
-        w - 4,
-        "Only enabled indexers receive your searches.",
-        MUTED,
-    );
+    let risk = a.backend.indexers.get(a.at[2]).and_then(|p| p.warning);
+    let (description, color) = match risk {
+        Some(text) => (warning(text, w - 4), AMBER),
+        None => ("Only enabled indexers get your searches.", MUTED),
+    };
+    put(f, 2, 3, w - 4, description, color);
     table(
         f,
         a.at[2],
@@ -586,8 +598,7 @@ fn indexers(f: &mut Frame, a: &App) {
             f,
             a,
             "Space Toggle D Public defaults Enter Edit",
-            p.warning
-                .unwrap_or("Selections are saved for future sessions."),
+            "Selections are saved for future sessions.",
         );
     }
 }
@@ -860,10 +871,14 @@ fn overlay(f: &mut Frame, a: &App) {
         );
     }
 }
+pub(super) fn fits(width: u16, height: u16) -> bool {
+    width >= 46 && height >= 16
+}
+
 pub(super) fn draw(f: &mut Frame, a: &App) {
     let area = f.area();
     f.render_widget(Block::new().bg(NIGHT).fg(TEXT), area);
-    if area.width < 46 || area.height < 16 {
+    if !fits(area.width, area.height) {
         line(f, area.height / 2, "Maglev · resize to 46 × 16", AMBER);
         return;
     }

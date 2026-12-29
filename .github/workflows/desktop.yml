@@ -2,7 +2,7 @@ name: Desktop packages
 on:
   pull_request:
     branches: [dev]
-    paths: ['npm/**', 'crates/mgl-cli/**', '.github/workflows/desktop.yml']
+    paths: ['npm/**', 'crates/**', 'vendor/**', 'Cargo.*', 'rust-toolchain*', 'scripts/terminal_test.py', 'LICENSE*', 'NOTICE*', '.github/workflows/desktop.yml']
   workflow_dispatch:
 permissions:
   contents: read
@@ -110,6 +110,7 @@ jobs:
         if: runner.os != 'Windows'
         run: MGL_BIN="target/$TARGET/release/maglev" python3 scripts/terminal_test.py
       - name: Windows console flow
+        timeout-minutes: 3
         if: runner.os == 'Windows'
         run: |
           npm install --prefix "$env:RUNNER_TEMP/pty" --ignore-scripts --no-audit --no-fund node-pty@1.1.0 @xterm/headless@6.0.0

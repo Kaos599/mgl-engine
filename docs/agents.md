@@ -90,7 +90,7 @@ digest when available. Without it, HTTP verification compares the file
 with its completion digest and detects subsequent changes. Torrent
 verification checks the selected data against the metainfo. Both checks
 run locally and require a completed job and exclusive worker ownership.
-Stop the watch worker before verifying.
+Stop the watch worker before verifying, even when the active count is zero. A failed integrity recheck can return exit 1 while the recorded job still shows `complete`. Trust the verification result for current file integrity. A queue reservation conflict returns exit 4. An existing untracked destination can fail with exit 1. Inspect the destination before retrying. Maglev leaves existing files in place.
 
 ## Select a search result
 
