@@ -43,11 +43,12 @@ pub mod peer;
 pub mod peers;
 pub mod stats;
 mod web_seed;
+mod pex_scope; // MGL patch
 
 use std::{
     borrow::Cow,
     collections::HashSet,
-    net::{IpAddr, SocketAddr},
+    net::SocketAddr,
     num::NonZeroU32,
     sync::{
         Arc,
@@ -582,6 +583,7 @@ impl TorrentStateLive {
             client_name_and_version: self.shared.client_name_and_version().to_owned(),
             half_open: Mutex::new(None),
             handshake_done: AtomicBool::new(false),
+            pex_sender: Mutex::new(None),
             maglev_mobile: false,
         };
         let _token_guard = handler.cancel_token.clone().drop_guard();
@@ -656,6 +658,7 @@ impl TorrentStateLive {
             client_name_and_version: state.shared.client_name_and_version().to_owned(),
             half_open: Mutex::new(half_open),
             handshake_done: AtomicBool::new(false),
+            pex_sender: Mutex::new(None),
             maglev_mobile: mobile,
         };
         state.maglev_connect_diag.attempt(addr);
@@ -1244,6 +1247,7 @@ impl TorrentStateLive {
                 connected.extend(
                     live_peers
                         .difference(&peer_view_of_live_peers)
+                        .filter(|addr| pex_scope::visible(this_peer_addr, **addr))
                         .take(MAX_SENT_PEERS)
                         .copied(),
                 );
@@ -1256,20 +1260,6 @@ impl TorrentStateLive {
             }
 
             trace!(connected_len = connected.len(), dropped_len = dropped.len());
-
-            let peer_ip_non_local = match this_peer_addr.ip() {
-                IpAddr::V4(a) => !a.is_loopback() && !a.is_private(),
-                IpAddr::V6(a) => !a.is_loopback() && !a.is_unique_local(),
-            };
-
-            let other_ip_is_local = |addr: &IpAddr| match addr {
-                IpAddr::V4(a) => a.is_loopback() || a.is_private(),
-                IpAddr::V6(a) => {
-                    a.is_loopback() || a.is_unicast_link_local() || a.is_unique_local()
-                }
-            };
-
-            let filter = |addr: &SocketAddr| !(peer_ip_non_local && other_ip_is_local(&addr.ip()));
 
             // BEP 11 - Dont send closed if they are now in live
             // it's assured by mutual exclusion of two  above sets  if in sent_peers_live, it cannot be in addrs_live_to_sent,
@@ -1287,7 +1277,7 @@ impl TorrentStateLive {
                 for addr in &dropped {
                     peer_view_of_live_peers.remove(addr);
                 }
-                peer_view_of_live_peers.extend(connected.iter().filter(|a| filter(a)).copied());
+                peer_view_of_live_peers.extend(connected.iter().copied());
             }
         }
     }
@@ -1341,6 +1331,8 @@ struct PeerHandler {
 
     /// MAGLEV PATCH: set once the peer's handshake is accepted, to tell handshake failures from later drops.
     handshake_done: AtomicBool,
+    // MGL patch: at most one PEX sender across repeated BEP 10 handshakes.
+    pex_sender: Mutex<Option<CancellationToken>>,
 
     /// MAGLEV PATCH: reached over mobile data (Boost): downloaded from only, never uploaded to.
     maglev_mobile: bool,
@@ -1517,7 +1509,28 @@ impl PeerConnectionHandler for &'_ PeerHandler {
         }
 
         // MAGLEV PATCH: peers on mobile data are not sent PEX: mobile data carries downloads only.
-        if !self.state.shared.is_private(&self.state.metadata) && hs.m.ut_pex.is_some() && !self.maglev_mobile {
+        let start = if self.state.shared.is_private(&self.state.metadata) || self.maglev_mobile {
+            None
+        } else {
+            // MGL patch: discard the sender's view on withdrawal. Negotiating
+            // PEX again starts with the current set, including unchanged peers.
+            let mut sender = self.pex_sender.lock();
+            match hs.m.ut_pex {
+                Some(0) => {
+                    if let Some(token) = sender.take() {
+                        token.cancel();
+                    }
+                    None
+                }
+                Some(_) if sender.is_none() => {
+                    let token = self.cancel_token.child_token();
+                    *sender = Some(token.clone());
+                    Some(token)
+                }
+                _ => None,
+            }
+        };
+        if let Some(token) = start {
             spawn_with_cancel(
                 debug_span!(
                     parent: self.state.shared.span.clone(),
@@ -1528,7 +1541,7 @@ impl PeerConnectionHandler for &'_ PeerHandler {
                     "[{}][addr={}]sending_pex_to_peer",
                     self.state.shared.id, self.addr
                 ),
-                self.cancel_token.clone(),
+                token,
                 self.state
                     .clone()
                     .task_send_pex_to_peer(self.addr, self.tx.clone()),
@@ -2440,8 +2453,8 @@ impl PeerHandler {
     }
 
     fn on_pex_message(&self, msg: UtPex<ByteBuf<'_>>) {
-        msg.dropped_peers()
-            .chain(msg.added_peers())
+        // MGL patch: dropped endpoints are not connection candidates.
+        msg.added_peers()
             .for_each(|peer| {
                 self.state
                     .add_peer_if_not_seen(peer.addr)
