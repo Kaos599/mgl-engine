@@ -1191,6 +1191,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f24254aa9a54b5c858eaee2f5bccdb46aaf0e486a595ed5fd8f86ba55232a70"
 
 [[package]]
+name = "html-escape"
+version = "0.2.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c9356095b4b41197bba32173600e1582792cda618f65d12f68e2e77d273413c5"
+
+[[package]]
 name = "http"
 version = "1.5.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1760,7 +1766,6 @@ dependencies = [
  "anyhow",
  "backon",
  "bytes",
- "chrono",
  "dashmap",
  "futures",
  "indexmap 2.14.2",
@@ -1776,6 +1781,7 @@ dependencies = [
  "serde_derive",
  "serde_json",
  "thiserror 2.0.21",
+ "time",
  "tokio",
  "tokio-stream",
  "tokio-util",
@@ -2028,6 +2034,7 @@ dependencies = [
  "mgl-http",
  "mgl-media",
  "mgl-policy",
+ "mgl-search",
  "mgl-sniffer",
  "mgl-streaming",
  "mgl-torrent",
@@ -2097,6 +2104,33 @@ dependencies = [
 ]
 
 [[package]]
+name = "mgl-search"
+version = "0.1.0"
+dependencies = [
+ "data-encoding",
+ "encoding_rs",
+ "futures",
+ "html-escape",
+ "libc",
+ "librqbit-core",
+ "mgl-policy",
+ "percent-encoding",
+ "quick-xml",
+ "regex",
+ "reqwest",
+ "roxmltree",
+ "rustls",
+ "serde",
+ "serde_json",
+ "sha2",
+ "thiserror 2.0.21",
+ "time",
+ "tokio",
+ "unicode-normalization",
+ "url",
+]
+
+[[package]]
 name = "mgl-sniffer"
 version = "0.1.0"
 dependencies = [
@@ -2119,6 +2153,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "bytes",
+ "data-encoding",
  "librqbit",
  "librqbit-sha1-wrapper",
  "mgl-policy",
@@ -3500,6 +3535,15 @@ name = "unicode-ident"
 version = "1.0.27"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a2c754d6c33795a1c324727428e5a7dedb5b06195f9890bdbcba760d3e246563"
+
+[[package]]
+name = "unicode-normalization"
+version = "0.1.26"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "75cd3fb03d5288b3ba9a1ee103ac7e9cbb59f0b03d64f8ddfcc04dd42758a85d"
+dependencies = [
+ "tinyvec",
+]
 
 [[package]]
 name = "untrusted"

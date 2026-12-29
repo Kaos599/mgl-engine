@@ -8,4 +8,6 @@ Use trusted local output roots without untrusted concurrent writers. Keep the st
 
 A downloader can contact remote peers and arbitrary addresses provided by a caller. Treat links, torrent trackers and proxy settings as network capabilities. A service accepting untrusted input needs a separate egress policy and sandbox. The CLI is a local client. Do not expose it as a network service without that isolation. Set private discovery before adding private magnets. Enforce VPN or no-network requirements at the OS level as well as in the host. A queue hold takes effect asynchronously.
 
+Search sends titles to eligible providers. Configure only trusted endpoints and proxies. User-supplied mirrors and Torznab URLs may reach private networks. Keep API keys in the environment or a host secret store. Search results are untrusted and can include private hashes. Selected private metainfo is stored in the queue record and may contain passkeys. Use a consistent worker version across clients. Older workers cannot read embedded private files. See [search privacy](docs/search.md).
+
 Supply an independently trusted SHA-256 for HTTP authenticity checks. Without one the engine records a digest after download for later drift detection. A torrent's piece hashes validate bytes against its metadata. Authenticate that metadata separately. Never execute downloaded content automatically.

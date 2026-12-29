@@ -1,7 +1,6 @@
 use std::{collections::VecDeque, net::SocketAddr, str::FromStr, sync::atomic::AtomicU32};
 
 use bencode::ByteBufOwned;
-use chrono::{DateTime, Utc};
 use librqbit_core::{compact_ip::CompactSocketAddr, hash_id::Id20};
 use parking_lot::RwLock;
 use rand::Rng;
@@ -9,6 +8,7 @@ use serde::{
     Deserialize, Serialize,
     ser::{SerializeMap, SerializeStruct},
 };
+use time::OffsetDateTime;
 use tracing::trace;
 
 use crate::bprotocol::{AnnouncePeer, Want};
@@ -24,7 +24,9 @@ struct StoredToken {
 #[derive(Serialize, Deserialize)]
 struct StoredPeer {
     addr: SocketAddr,
-    time: DateTime<Utc>,
+    // Retain the UTC timestamp format used by Maglev v1.8 snapshots.
+    #[serde(with = "time::serde::rfc3339")]
+    time: OffsetDateTime,
 }
 
 pub struct PeerStore {
@@ -155,7 +157,7 @@ impl PeerStore {
         match peers_entry {
             Entry::Occupied(mut occ) => {
                 if let Some(s) = occ.get_mut().iter_mut().find(|s| s.addr == addr) {
-                    s.time = Utc::now();
+                    s.time = OffsetDateTime::now_utc();
                     return true;
                 }
                 if peers_len >= self.max_remembered_peers {
@@ -164,7 +166,7 @@ impl PeerStore {
                 }
                 occ.get_mut().push(StoredPeer {
                     addr,
-                    time: Utc::now(),
+                    time: OffsetDateTime::now_utc(),
                 });
             }
             Entry::Vacant(vac) => {
@@ -174,7 +176,7 @@ impl PeerStore {
                 }
                 vac.insert(vec![StoredPeer {
                     addr,
-                    time: Utc::now(),
+                    time: OffsetDateTime::now_utc(),
                 }]);
             }
         }

@@ -1,7 +1,6 @@
 //! Validation and normalisation of torrent sources (magnet URI, `.torrent` URL, `.torrent` file path).
 //!
-//! This is deliberately independent of librqbit so duplicate detection and `INVALID_SOURCE`
-//! decisions are testable without a session.
+//! Source validation, including embedded private metainfo, runs without a session.
 
 use anyhow::{Error as EngineError, Result};
 
@@ -10,6 +9,40 @@ pub enum Source {
     Magnet(MagnetInfo),
     Url(String),
     File(String),
+    PrivateMetainfo(PrivateMetainfo),
+}
+
+/// Verified metainfo kept in the private queue record. Never log tracker data.
+#[derive(Clone, PartialEq, Eq)]
+pub struct PrivateMetainfo(pub(crate) bytes::Bytes);
+impl std::fmt::Debug for PrivateMetainfo {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PrivateMetainfo")
+    }
+}
+pub const PRIVATE_PREFIX: &str = "mgl-private:";
+/// Keep a selected file resumable without persisting its signed URL or
+/// creating a second, independently managed copy in the state directory.
+pub fn private_file(bytes: &[u8]) -> Result<String> {
+    validate_private_metadata(bytes)?;
+    Ok(format!(
+        "{PRIVATE_PREFIX}{}",
+        data_encoding::BASE64URL_NOPAD.encode(bytes)
+    ))
+}
+fn validate_private_metadata(bytes: &[u8]) -> Result<()> {
+    if bytes.len() > super::web::MAX_EXACT_SOURCE_BYTES {
+        return Err(invalid("invalid private metadata"));
+    }
+    let meta =
+        librqbit::torrent_from_bytes(bytes).map_err(|_| invalid("invalid private metadata"))?;
+    if !meta
+        .iter_announce()
+        .any(|t| std::str::from_utf8(t.as_ref()).is_ok_and(|s| validate_tracker_url(s).is_ok()))
+    {
+        return Err(invalid("private metadata requires a tracker"));
+    }
+    Ok(())
 }
 
 /// Where a source may look for peers. `Private` keeps to its own tracker, whatever the metadata says. `Unclassified`
@@ -65,6 +98,18 @@ pub fn parse_source(raw: &str) -> Result<Source, EngineError> {
             "Paste a magnet link, a web address or pick a .torrent file",
         ));
     }
+    if let Some(encoded) = s.strip_prefix(PRIVATE_PREFIX) {
+        if encoded.len()
+            > data_encoding::BASE64URL_NOPAD.encode_len(super::web::MAX_EXACT_SOURCE_BYTES)
+        {
+            return Err(invalid("metadata too large"));
+        }
+        let bytes = data_encoding::BASE64URL_NOPAD
+            .decode(encoded.as_bytes())
+            .map_err(|_| invalid("invalid private metadata"))?;
+        validate_private_metadata(&bytes)?;
+        return Ok(Source::PrivateMetainfo(PrivateMetainfo(bytes.into())));
+    }
     let lower = s.to_ascii_lowercase();
     if lower.starts_with("magnet:") {
         return parse_magnet(s).map(Source::Magnet);
@@ -103,6 +148,9 @@ fn is_hex40(s: &str) -> bool {
 /// private result's .torrent link after the `#`.
 pub fn restricted_magnet(raw: &str) -> bool {
     let raw = raw.trim();
+    if raw.starts_with(PRIVATE_PREFIX) {
+        return true;
+    }
     let magnet = raw
         .get(..7)
         .is_some_and(|scheme| scheme.eq_ignore_ascii_case("magnet:"));

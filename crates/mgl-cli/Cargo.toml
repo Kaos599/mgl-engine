@@ -11,7 +11,7 @@ name = "mgl"
 path = "src/main.rs"
 
 [dependencies]
-mgl-engine = { path = "../mgl-engine" }
+mgl-engine = { path = "../mgl-engine", features = ["search"] }
 clap = { version = "4", features = ["derive","env"] }
 tokio = { version = "1", features = ["signal", "rt-multi-thread", "macros"] }
 serde = "1"
