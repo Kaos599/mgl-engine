@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Added CLI alias discovery, explicit terminal indexer clearing, and a [validation matrix](docs/validation.md). Fixed late search results after filter changes and panic on closed output pipes.
+
 - Renamed the executable to `maglev`. Added a native Ratatui terminal, persisted preferences, media classification, JSON command discovery and platform-specific npm and Bun packaging.
 - Added optional indexer search, Jackett and Prowlarr support, and CLI selection for torrent and direct-file downloads.
 - Replaced the unmaintained chrono dependency in search and DHT timestamp handling. Existing RFC 3339 peer records remain readable.

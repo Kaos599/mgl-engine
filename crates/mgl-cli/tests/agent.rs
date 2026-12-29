@@ -260,3 +260,79 @@ async fn unattended_discovery_and_usage_errors_never_enter_the_terminal() {
         invoke(root, &["config"], 0).await
     );
 }
+
+#[tokio::test]
+async fn discover_aliases_and_disable_terminal_search_across_processes() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    let spec = invoke(root, &["describe"], 0).await;
+    let commands = spec["commands"].as_array().unwrap();
+    let command = |name| commands.iter().find(|c| c["name"] == name).unwrap();
+    for (name, alias) in [("tui", "ui"), ("list", "transfers"), ("config", "settings")] {
+        assert_eq!(command(name)["aliases"], json!([alias]));
+    }
+    assert!(
+        command("download")["arguments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|a| a["flag"] == "--header" && a["short"] == "-H" && a["repeatable"] == true)
+    );
+    assert!(
+        command("preferences")["arguments"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|a| a["flag"] == "--clear-indexers" && a["value"] == false)
+    );
+    let original = invoke(root, &["preferences"], 0).await;
+    let empty = invoke(
+        root,
+        &["preferences", "--clear-indexers", "--motion", "false"],
+        0,
+    )
+    .await;
+    assert_eq!(empty["indexers"], json!([]));
+    assert_eq!(empty["motion"], false);
+    invoke(
+        root,
+        &["preferences", "--clear-indexers", "--indexer", "archive"],
+        2,
+    )
+    .await;
+    assert_eq!(invoke(root, &["preferences"], 0).await, empty);
+    assert_eq!(invoke(root, &["preferences", "--reset"], 0).await, original);
+}
+
+#[test]
+fn closed_output_pipe_does_not_panic() {
+    for (args, code) in [
+        (&["--json", "describe"][..], 1),
+        (&["describe"][..], 1),
+        (&["--json", "tui"][..], 2),
+        (&["--json", "unknown"][..], 2),
+    ] {
+        let (reader, writer) = std::io::pipe().unwrap();
+        drop(reader);
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_maglev"))
+            .args(args)
+            .stdout(writer)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(code), "{output:?}");
+        assert!(output.stderr.is_empty(), "{output:?}");
+    }
+}
+
+#[test]
+fn unattended_terminal_can_report_usage_with_closed_stderr() {
+    let (reader, writer) = std::io::pipe().unwrap();
+    drop(reader);
+    let output = std::process::Command::new(env!("CARGO_BIN_EXE_maglev"))
+        .arg("tui")
+        .stderr(writer)
+        .output()
+        .unwrap();
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty());
+}

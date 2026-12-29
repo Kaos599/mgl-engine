@@ -6,7 +6,11 @@ use mgl_engine::{
     CancellationToken, Engine, Error, Id, Request, Result, Schedule, State, http, torrent,
 };
 use serde_json::{Value, json};
-use std::{path::PathBuf, process::ExitCode};
+use std::{
+    io::{self, Write},
+    path::PathBuf,
+    process::ExitCode,
+};
 
 #[derive(Parser)]
 #[command(
@@ -223,28 +227,41 @@ async fn execute(cli: Cli) -> Result<(Value, u8)> {
     if matches!(cli.command, Command::Describe) {
         let mut app = Cli::command();
         app.build();
-        let commands =
-            app.get_subcommands()
-                .filter(|c| c.get_name() != "help")
-                .map(|c| {
-                    let args=c.get_arguments().filter(|a|a.get_id()!="help").map(|a|json!({
-                "name":a.get_id().as_str(),"flag":a.get_long().map(|s|format!("--{s}")),
-                "position":a.get_index(),"repeatable":matches!(a.get_action(),clap::ArgAction::Append),
-                "defaults":a.get_default_values().iter().filter_map(|v|v.to_str()).collect::<Vec<_>>(),
-                "choices":a.get_possible_values().iter().map(|v|v.get_name()).collect::<Vec<_>>(),
-                "required":a.is_required_set(),"value":a.get_action().takes_values(),
-                "description":a.get_help().map(ToString::to_string)
-            })).collect::<Vec<_>>();
-                    json!({"name":c.get_name(),"arguments":args,"interactive":c.get_name()=="tui",
-                   "description":c.get_about().map(ToString::to_string)})
+        let commands: Vec<_> = app.get_subcommands()
+            .filter(|c| c.get_name() != "help")
+            .map(|command| {
+                let arguments: Vec<_> = command.get_arguments()
+                    .filter(|arg| arg.get_id() != "help")
+                    .map(|arg| json!({
+                        "name": arg.get_id().as_str(),
+                        "flag": arg.get_long().map(|s| format!("--{s}")),
+                        "short": arg.get_short().map(|s| format!("-{s}")),
+                        "position": arg.get_index(),
+                        "repeatable": matches!(arg.get_action(), clap::ArgAction::Append),
+                        "defaults": arg.get_default_values().iter().filter_map(|v| v.to_str()).collect::<Vec<_>>(),
+                        "choices": arg.get_possible_values().iter().map(|v| v.get_name()).collect::<Vec<_>>(),
+                        "required": arg.is_required_set(),
+                        "value": arg.get_action().takes_values(),
+                        "description": arg.get_help().map(ToString::to_string)
+                    })).collect();
+                json!({
+                    "name": command.get_name(),
+                    "aliases": command.get_visible_aliases().collect::<Vec<_>>(),
+                    "arguments": arguments,
+                    "interactive": command.get_name() == "tui",
+                    "description": command.get_about().map(ToString::to_string)
                 })
-                .collect::<Vec<_>>();
-        return Ok((
-            json!({"schema":1,"name":"maglev","version":env!("CARGO_PKG_VERSION"),
-        "commands":commands,"exit_codes":{"0":"success","1":"failed","2":"invalid input","3":"missing","4":"busy, conflict or invalid state","130":"interrupted"},
-        "workflow":["search","search --select TOKEN --enqueue","run","list","verify ID"]}),
-            0,
-        ));
+            }).collect();
+        let contract = json!({
+            "schema": 1, "name": "maglev", "version": env!("CARGO_PKG_VERSION"),
+            "commands": commands,
+            "exit_codes": {
+                "0": "success", "1": "failed", "2": "invalid input", "3": "missing",
+                "4": "busy, conflict or invalid state", "130": "interrupted"
+            },
+            "workflow": ["search","search --select TOKEN --enqueue","run","list","verify ID"]
+        });
+        return Ok((contract, 0));
     }
     if let Command::Sniff { ref url, ref mime } = cli.command {
         return Ok((sniff(url, mime.as_deref())?, 0));
@@ -435,7 +452,7 @@ async fn execute(cli: Cli) -> Result<(Value, u8)> {
     };
     if !enqueue {
         if !cli.json {
-            eprintln!("Job {id} queued");
+            let _ = writeln!(io::stderr(), "Job {id} queued");
         }
         match drive(&e, false).await {
             Ok(true) => code = 130,
@@ -469,18 +486,14 @@ async fn main() -> ExitCode {
                     .take_while(|s| *s != "--")
                     .any(|s| s == "--json") =>
         {
-            println!(
-                "{}",
-                json!({"error":"invalid_input","message":"Check arguments with maglev describe."})
-            );
-            return ExitCode::from(2);
+            return usage_error("Check arguments with maglev describe.");
         }
         Err(e) => e.exit(),
     };
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     if let Command::Tui(options) = &cli.command {
         return tui::run(&cli, options).await.unwrap_or_else(|error| {
-            eprintln!("Maglev terminal error: {error}");
+            let _ = writeln!(io::stderr(), "Maglev terminal error: {error}");
             ExitCode::FAILURE
         });
     }
@@ -497,12 +510,26 @@ async fn main() -> ExitCode {
             (json!({"error":e.code(),"message":e.to_string()}), code)
         }
     };
-    if compact {
-        println!("{value}");
+    emit(&value, code, compact)
+}
+
+fn usage_error(message: &str) -> ExitCode {
+    emit(&json!({"error":"invalid_input","message":message}), 2, true)
+}
+
+// A pipeline may close its reader before the final record. Preserve an
+// existing error code and never turn a failed write into a Rust panic.
+fn emit(value: &Value, code: u8, compact: bool) -> ExitCode {
+    let written = if compact {
+        writeln!(io::stdout().lock(), "{value}")
     } else if code == 0 {
-        println!("{}", serde_json::to_string_pretty(&value).unwrap());
+        writeln!(io::stdout().lock(), "{value:#}")
     } else {
-        eprintln!("{}", serde_json::to_string_pretty(&value).unwrap());
+        writeln!(io::stderr().lock(), "{value:#}")
+    };
+    if written.is_err() && code == 0 {
+        ExitCode::FAILURE
+    } else {
+        ExitCode::from(code)
     }
-    ExitCode::from(code)
 }

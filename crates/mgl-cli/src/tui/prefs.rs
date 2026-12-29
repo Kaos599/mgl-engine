@@ -39,6 +39,9 @@ pub(crate) struct Changes {
     /// Replace the selected sources with these IDs, separated by commas.
     #[arg(long, value_delimiter = ',')]
     indexer: Option<Vec<String>>,
+    /// Disable all terminal indexers. CLI search still uses its own options.
+    #[arg(long, conflicts_with = "indexer")]
+    clear_indexers: bool,
     /// Parallel HTTP segments (1–32).
     #[arg(long)]
     segments: Option<u32>,
@@ -118,7 +121,10 @@ pub(crate) fn preferences(dir: &Path, c: Changes) -> mgl_engine::Result<serde_js
         Prefs::load(dir)?
     };
     let mut save = c.reset;
-    if let Some(ids) = c.indexer {
+    if c.clear_indexers {
+        p.indexers.clear();
+        save = true;
+    } else if let Some(ids) = c.indexer {
         p.indexers = ids;
         save = true;
     }

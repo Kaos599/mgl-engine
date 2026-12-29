@@ -411,3 +411,50 @@ async fn cli_preferences_and_ui_share_validation_and_reset() {
     assert_eq!(restored, serde_json::json!(Prefs::default()));
     assert_eq!(open(&dir).prefs.indexers, Prefs::default().indexers);
 }
+
+#[tokio::test]
+async fn filter_shortcuts_cannot_resend_a_title_after_switching_indexers() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = open(&dir);
+    app.query = "private title".into();
+    app.reply = Some(editions().await);
+    app.switch(Tab::Indexers);
+    keys(&mut app, &[Key::Char(' '), Key::Enter]);
+    assert!(app.reply.is_none());
+    for key in ['s', 'c'] {
+        keys(&mut app, &[Key::Esc, Key::Char(key), Key::Down, Key::Enter]);
+        assert_eq!(app.mode, Mode::Query);
+        assert_eq!(app.editor.value, "private title");
+        assert!(app.search.is_none());
+        keys(&mut app, &[Key::F(1)]);
+        ctrl(&mut app, 'u');
+        keys(&mut app, &[Key::F(1)]);
+        assert_eq!(app.editor.value, "private title");
+    }
+}
+
+#[tokio::test]
+async fn pending_search_cannot_populate_a_new_sort_or_category() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = open(&dir);
+    let response = editions().await;
+    for key in ['s', 'c'] {
+        app.switch(Tab::Indexers);
+        keys(&mut app, &[Key::PageDown]);
+        assert_eq!(app.at[2], 8);
+        keys(&mut app, &[Key::Char('k'), Key::PageUp]);
+        assert_eq!(app.at[2], 0);
+        app.query = "Atlas".into();
+        app.switch(Tab::Search);
+        let previous = app.generation;
+        app.search = Some(tokio::spawn(std::future::pending()));
+        keys(&mut app, &[Key::Char(key), Key::Down, Key::Enter]);
+        assert!(app.search.is_none());
+        app.tx
+            .send(Update::Found(previous, Ok(response.clone())))
+            .unwrap();
+        app.receive();
+        keys(&mut app, &[Key::Esc]);
+        assert!(app.hits().is_empty());
+    }
+}

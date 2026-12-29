@@ -43,7 +43,8 @@ before retrying a mutation. Help and version flags print human-readable text.
 
 The `describe` object includes `schema`, `name`, `version`, `commands`,
 `exit_codes` and an example `workflow`. With schema 1, each command has
-a name, an interactive flag and an argument list. A null argument `flag`
+a name, visible aliases, an interactive flag and an argument list.
+A non-null `short` field gives the short spelling of a flag. A null argument `flag`
 indicates a positional argument. The boolean `value` indicates whether
 the argument takes a value. Check command help for ranges, conflicts and
 conditional requirements. Ignore extra fields and check for unsupported
@@ -190,6 +191,17 @@ byte rate, with zero meaning unlimited. For `search`, it is a result count.
 Desktop `preferences` stores terminal defaults separately. CLI searches and
 downloads continue to use their own flags and defaults.
 
+Use `maglev --json preferences --clear-indexers` to save an empty terminal
+selection. A terminal started afterward blocks searches until a source is
+enabled. Combining that switch with `--indexer` returns exit 2 without
+writing. Restore specific sources with `preferences --indexer archive,gutenberg`.
+Use `preferences --reset` for all defaults, including public providers.
+
+Read the full response before closing stdout. If writing a successful
+response fails, Maglev exits with 1. A previously committed action can
+still have succeeded. Check the queue before resubmitting.
+
+
 | Exit | How to interpret the response |
 | --- | --- |
 | 0 | Command succeeded or intent was accepted. Inspect the job state for transfer completion. |
@@ -204,6 +216,11 @@ carry a job, search report or queue totals. Read the returned object
 before deciding what to retry.
 
 ## Credentials and tests
+
+For private loopback fixtures, run with a controlled environment. With
+an inherited HTTP proxy, `NO_PROXY=*` may still send numeric loopback
+URLs through that proxy. Where direct local access is intended, explicitly
+list `127.0.0.1,localhost` in both `NO_PROXY` and `no_proxy`.
 
 Inject Torznab configuration through a secret manager as
 `MGL_TORZNAB_HOME_URL` and `MGL_TORZNAB_HOME_KEY`. Use

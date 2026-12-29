@@ -19,9 +19,9 @@ Press **Esc** to leave a field, **F1** for shortcuts, **Tab** or **Shift+Tab** t
 
 ## Search and indexers
 
-- From a list press **I** for Indexers. Space toggles the highlighted source. D restores the six defaults. Enter returns to the editor. Review the query and press Enter to send it. Disabling every source blocks searches.
+- From a list press **I** for Indexers. Space toggles the highlighted source. D restores the six defaults. Enter returns to the editor. Review the query and press Enter to send it. Disabling every source blocks terminal searches. An agent can save the same setting with `maglev preferences --clear-indexers`.
 - **/** edits a title. Search terms go to eligible enabled providers. Inspect source warnings, categories and the last counts or errors under Indexers. Follow [the provider guide](search.md) for Jackett, Prowlarr, Torznab environment variables and privacy limits. Restart after changing endpoint variables. The terminal excludes adult-only indexers.
-- **C** changes category and **S** changes sorting. Enter applies the choice and repeats the search. **[** and **]** navigate supported pages. Esc during a search cancels it. Changing search parameters clears marks.
+- **C** changes category and **S** changes sorting. Enter applies the choice and repeats a search with current results. Without current results, check the title in the editor and press Enter to submit. **[** and **]** navigate supported pages. Esc during a search cancels it. Changing search parameters clears marks.
 - Press **Enter** on one result to review it or **Space** on each desired row and **D** to review a batch. Inspect filenames and source policies before pressing Enter. Esc backs out. During submission Esc stops after the current item. Successfully queued rows are marked with a check. After a partial batch the other selections remain marked for retry.
 - Press **A** for a direct transfer. On HTTP file review press **Ctrl+S** for an expected SHA-256. Clear it to remove the check. On manual torrents **Ctrl+P** toggles private discovery. Indexed results retain the indexer's discovery policy. Seeding can share data with peers.
 

@@ -195,7 +195,7 @@ fn magnet(text: &str) -> Option<source::MagnetInfo> {
             return None;
         }
         // The SDK accepts the first hash. A confirmation must be unambiguous.
-        let mut hashes = url::form_urlencoded::parse(text[8..].as_bytes())
+        let mut hashes = url::form_urlencoded::parse(&text.as_bytes()[8..])
             .filter(|(k, _)| {
                 k.eq_ignore_ascii_case("xt") || k.to_ascii_lowercase().starts_with("xt.")
             })
