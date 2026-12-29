@@ -1,0 +1,50 @@
+name: Worker latency
+on:
+  pull_request:
+    branches: [dev]
+    paths:
+      - '.github/workflows/latency.yml'
+      - 'crates/mgl-engine/src/worker.rs'
+      - 'benchmarks/measure.py'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: previous
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release
+      - name: Build both revisions with the same compiler
+        run: |
+          set -euo pipefail
+          rustc -Vv
+          lscpu
+          git -C previous rev-parse HEAD
+          cargo build --manifest-path previous/Cargo.toml --target-dir "$PWD/target" --release --locked -p mgl-cli
+          cp target/release/mgl target/reference
+          cargo clean --release -p mgl-cli -p mgl-engine
+          cargo build --release --locked -p mgl-cli
+          sha256sum target/reference target/release/mgl
+      - name: Measure both processes on the same host
+        run: |
+          python3 benchmarks/measure.py target/release/mgl --compare target/reference --rounds 12 > comparison.json
+          python3 -c 'import json; print("MEASUREMENT",json.dumps(json.load(open("comparison.json"))))'
+          python3 scripts/reliability.py target/release/mgl --rounds 2
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: linux-cli-comparison
+          path: |
+            comparison.json
+            target/release/mgl

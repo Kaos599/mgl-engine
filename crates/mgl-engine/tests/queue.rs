@@ -84,7 +84,7 @@ async fn recover_interrupted_worker_and_preserve_pause() {
     assert_eq!(e.stats().unwrap().active, 0);
 }
 
-#[tokio::test]
+#[tokio::test(start_paused = true)]
 async fn damaged_record_never_starts() {
     let (root, e, id) = setup();
     let db = rusqlite::Connection::open(root.path().join("state/queue.sqlite3")).unwrap();
@@ -93,7 +93,11 @@ async fn damaged_record_never_starts() {
         [],
     )
     .unwrap();
+    // Immediate completion must wake the scheduler with no virtual time
+    // advancing to its next progress tick, even for a rejected request.
+    let before = tokio::time::Instant::now();
     e.run(CancellationToken::new(), false).await.unwrap();
+    assert_eq!(before.elapsed(), Duration::ZERO);
     assert_eq!(e.status(id).unwrap().error.as_deref(), Some("corrupt"));
     assert!(!root.path().join("altered").exists());
 }

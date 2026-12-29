@@ -34,6 +34,10 @@ def trial(binary, state, origin, idle):
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     # wait4 captures the final totals even when procfs disappears at exit.
     # Linux reports block operations in units of 512 bytes.
+    # A forked child can inherit its Python launcher's high-water mark in
+    # wait4. Sample VmHWM after exec and retain the raw value for comparison.
+    high_water = 0
+    status_file = Path("/proc") / str(proc.pid) / "status"
     signalled = False
     while True:
         pid, status, usage = os.wait4(proc.pid, os.WNOHANG)
@@ -48,13 +52,21 @@ def trial(binary, state, origin, idle):
             proc.kill()
             proc.wait()
             raise TimeoutError()
-        time.sleep(.01)
+        try:
+            for line in status_file.read_text().splitlines():
+                if line.startswith("VmHWM:"):
+                    high_water = max(high_water, int(line.split()[1]))
+                    break
+        except (FileNotFoundError, ProcessLookupError, PermissionError):
+            pass
+        time.sleep(.002 if not idle else .05)
     stdout, stderr = proc.communicate(timeout=10)
     elapsed = time.monotonic() - before
     assert proc.returncode == (130 if idle else 0), (stdout, stderr)
     if not idle:
         assert (state / "payload").read_bytes() == BODY
-    result = dict(elapsed_s=elapsed, rss_kib=usage.ru_maxrss,
+    result = dict(elapsed_s=elapsed, rss_kib=high_water or usage.ru_maxrss,
+                  wait4_rss_kib=usage.ru_maxrss,
                   read_bytes=usage.ru_inblock*512, write_bytes=usage.ru_oublock*512,
                   cpu_s=usage.ru_utime+usage.ru_stime)
     if not idle:
@@ -76,9 +88,21 @@ def measure(binary, idle):
 def run():
     args = argparse.ArgumentParser(description=__doc__)
     args.add_argument("binary", type=Path)
-    args.add_argument("--baseline", type=Path)
+    group = args.add_mutually_exclusive_group()
+    group.add_argument("--baseline", type=Path)
+    group.add_argument("--compare", type=Path, help="alternate with a reference executable")
     args.add_argument("--rounds", type=int, default=3)
     opts = args.parse_args()
+    if opts.compare:
+        bins = {"base":opts.compare, "candidate":opts.binary}
+        results = {k:dict(binary_bytes=v.stat().st_size, idle=measure(v,True), trials=[]) for k,v in bins.items()}
+        for n in range(opts.rounds):
+            for key in (list(bins) if n % 2 == 0 else reversed(bins)):
+                results[key]["trials"].append(measure(bins[key],False))
+        print(json.dumps(results, indent=2), flush=True)
+        if results["candidate"]["binary_bytes"] > results["base"]["binary_bytes"] * 1.05:
+            raise SystemExit("Investigate >5% binary size growth")
+        return
     result = dict(binary_bytes=opts.binary.stat().st_size, idle=measure(opts.binary, True),
                   trials=[measure(opts.binary, False) for _ in range(opts.rounds)])
     print(json.dumps(result, indent=2), flush=True)

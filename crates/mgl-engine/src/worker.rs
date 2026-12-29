@@ -3,6 +3,9 @@
 use super::*;
 use std::{
     collections::HashMap,
+    future::poll_fn,
+    pin::Pin,
+    task::Poll,
     time::{SystemTime, UNIX_EPOCH},
 };
 use tokio::task::JoinHandle;
@@ -112,6 +115,21 @@ async fn transfer(
     }
 }
 
+// The scheduler caps active transfers at 64. Poll each join handle directly
+// so completion and panic both wake the worker. A timer winning the select
+// leaves all pending tasks owned by Active for the next iteration.
+async fn next_completion(active: &mut HashMap<Id, Active>) -> (Id, Result<Option<String>>) {
+    poll_fn(|cx| {
+        for (&id, a) in active.iter_mut() {
+            if let Poll::Ready(outcome) = Pin::new(&mut a.task).poll(cx) {
+                return Poll::Ready((id, outcome.unwrap_or(Err(Error::Worker))));
+            }
+        }
+        Poll::Pending
+    })
+    .await
+}
+
 impl Engine {
     /// Recheck completed bytes without contacting any origin or peer.
     /// A job without a supplied HTTP checksum uses a digest taken at completion.
@@ -189,8 +207,7 @@ impl Engine {
         }
         Ok(())
     }
-    async fn finish(&self, id: Id, a: &mut Active) -> Result<()> {
-        let result = (&mut a.task).await.unwrap_or(Err(Error::Worker));
+    fn finish(&self, id: Id, a: &mut Active, result: Result<Option<String>>) -> Result<()> {
         self.snapshot(id, a)?;
         let (state, digest, error) = match result {
             Ok(hash) if !a.stop.is_cancelled() || hash.is_some() => ("complete", hash, None),
@@ -243,10 +260,9 @@ impl Engine {
         let mut previous = self.config()?;
         loop {
             let config = self.config()?;
-            let mut done = Vec::new();
+            let stopping = stop.is_cancelled();
             for (&id, a) in &mut active {
                 if a.task.is_finished() {
-                    done.push(id);
                     continue;
                 }
                 if stop.is_cancelled()
@@ -256,10 +272,6 @@ impl Engine {
                     a.stop.cancel();
                 }
                 self.snapshot(id, a)?;
-            }
-            for id in done {
-                let mut a = active.remove(&id).unwrap();
-                self.finish(id, &mut a).await?;
             }
             if active.is_empty() {
                 previous = config;
@@ -279,7 +291,14 @@ impl Engine {
                 return Ok(());
             }
             let wait = if active.is_empty() { 500 } else { 125 };
-            tokio::time::sleep(Duration::from_millis(wait)).await;
+            tokio::select! {
+                (id, outcome) = next_completion(&mut active), if !active.is_empty() => {
+                    let mut a = active.remove(&id).ok_or(Error::Worker)?;
+                    self.finish(id, &mut a, outcome)?;
+                }
+                _ = stop.cancelled(), if !stopping => {}
+                _ = tokio::time::sleep(Duration::from_millis(wait)) => {}
+            }
         }
     }
 }
