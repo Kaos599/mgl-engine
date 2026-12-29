@@ -27,7 +27,7 @@ jobs:
       - run: cargo build --locked -p mgl-cli
       - run: python3 scripts/reliability.py target/debug/mgl
         if: matrix.os == 'ubuntu-latest'
-      - run: cargo test --locked -p mgl-engine -p mgl-torrent -p mgl-streaming
+      - run: cargo test --locked -p mgl-cli -p mgl-engine -p mgl-torrent -p mgl-streaming
       - run: cargo test --locked -p mgl-http --test standalone
         if: runner.os != 'Linux'
       - run: cargo test --locked -p mgl-http --all-features

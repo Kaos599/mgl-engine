@@ -69,6 +69,18 @@ enum Command {
         private: bool,
         #[arg(long)]
         no_dht: bool,
+        /// Disable tracker announcements for this transfer.
+        #[arg(long)]
+        no_trackers: bool,
+        /// Do not use HTTP web seeds for pieces.
+        #[arg(long)]
+        no_web_seeds: bool,
+        /// Initial peer socket address. Repeat for additional peers.
+        #[arg(long, conflicts_with = "private")]
+        peer: Vec<std::net::SocketAddr>,
+        /// Address and port for incoming peer connections.
+        #[arg(long)]
+        listen: Option<std::net::SocketAddr>,
         #[arg(long)]
         upload_limit: Option<u32>,
         #[command(flatten)]
@@ -203,6 +215,10 @@ async fn execute(cli: Cli) -> Result<(Value, u8)> {
             seed,
             private,
             no_dht,
+            no_trackers,
+            no_web_seeds,
+            peer,
+            listen,
             upload_limit,
             common,
         } => {
@@ -213,6 +229,10 @@ async fn execute(cli: Cli) -> Result<(Value, u8)> {
                 seed,
                 private,
                 disable_dht: no_dht,
+                disable_trackers: no_trackers,
+                disable_web_seeds: no_web_seeds,
+                initial_peers: peer,
+                listen,
                 download_bps: common.limit,
                 upload_bps: upload_limit.unwrap_or_default(),
                 ..Default::default()
