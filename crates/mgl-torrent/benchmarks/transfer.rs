@@ -34,7 +34,12 @@ fn session() -> SessionOptions {
 async fn completed(handle: Arc<ManagedTorrent>, start: Instant) -> Result<(u128, u128)> {
     handle.wait_until_initialized().await?;
     let initialized = start.elapsed().as_micros();
-    handle.wait_until_completed().await?;
+    // For a complete local recheck the adapter can already be draining
+    // and pausing its session when this observer first gets polled.
+    if !handle.stats().finished {
+        handle.wait_until_completed().await?;
+    }
+    ensure!(handle.stats().finished);
     Ok((initialized, start.elapsed().as_micros()))
 }
 
