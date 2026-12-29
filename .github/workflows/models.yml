@@ -1,0 +1,41 @@
+name: Models
+on:
+  pull_request:
+    paths: ['formal/**', 'scripts/formal.js', '.github/workflows/models.yml']
+  workflow_dispatch:
+concurrency:
+  group: models-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+jobs:
+  tlc:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: actions/cache@v5
+        with:
+          path: target/tla
+          key: tla-1.7.4
+      - uses: actions/cache@v5
+        with:
+          path: target/models/passed
+          key: tlc-${{ matrix.shard }}-${{ hashFiles('formal/**', 'scripts/formal.js') }}
+      - name: Check models and expected counterexamples
+        run: |
+          i=0
+          for dir in formal/*/; do
+            if (( i % 4 == ${{ matrix.shard }} )); then
+              node scripts/formal.js --skip-unchanged --jobs 2 "$dir"
+            fi
+            i=$((i+1))
+          done

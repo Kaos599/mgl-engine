@@ -1,0 +1,15 @@
+[package]
+name = "mgl-streaming"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "Optional loopback HTTP range server for MGL torrent playback"
+publish = false
+
+[dependencies]
+mgl-torrent = { path = "../mgl-torrent" }
+getrandom = "0.3"
+tokio = { version = "1", features = ["rt", "io-util", "time", "net", "macros"] }
+
+[dev-dependencies]
+tempfile = "3"

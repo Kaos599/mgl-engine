@@ -1,0 +1,61 @@
+{
+  "profile": "debug",
+  "mib": 16,
+  "maglev": "de80a1dcf3865e2352f253a4783e006f95d6b5ea",
+  "samples": {
+    "maglev": [
+      {
+        "initialized_us": 4531,
+        "verified_us": 925526,
+        "returned_us": 1940465,
+        "mib_s": 17.287466802661406
+      },
+      {
+        "initialized_us": 55547,
+        "verified_us": 1460739,
+        "returned_us": 2470494,
+        "mib_s": 10.953359908922812
+      },
+      {
+        "initialized_us": 36435,
+        "verified_us": 2742595,
+        "returned_us": 3746357,
+        "mib_s": 5.833890895301712
+      }
+    ],
+    "mgl": [
+      {
+        "initialized_us": 27415,
+        "verified_us": 2325132,
+        "returned_us": 3333694,
+        "mib_s": 6.881329748160534
+      },
+      {
+        "initialized_us": 27877,
+        "verified_us": 1353225,
+        "returned_us": 2406403,
+        "mib_s": 11.8236065694914
+      },
+      {
+        "initialized_us": 122435,
+        "verified_us": 921674,
+        "returned_us": 1933384,
+        "mib_s": 17.359717210206647
+      }
+    ]
+  },
+  "medians": {
+    "maglev": {
+      "initialized_us": 36435,
+      "verified_us": 1460739,
+      "returned_us": 2470494,
+      "mib_s": 10.953359908922812
+    },
+    "mgl": {
+      "initialized_us": 27877,
+      "verified_us": 1353225,
+      "returned_us": 2406403,
+      "mib_s": 11.8236065694914
+    }
+  }
+}
