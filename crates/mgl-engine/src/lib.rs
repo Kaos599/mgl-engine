@@ -378,7 +378,14 @@ impl Engine {
             #[cfg(feature = "http")]
             Request::Http(r) => ("http", &mut r.output),
             #[cfg(feature = "torrent")]
-            Request::Torrent { source, output, .. } => {
+            Request::Torrent {
+                source,
+                output,
+                options,
+            } => {
+                options
+                    .validate_seed_limits()
+                    .map_err(|_| Error::InvalidInput)?;
                 let lower = source.to_ascii_lowercase();
                 if !lower.starts_with("magnet:")
                     && !lower.starts_with("https://")

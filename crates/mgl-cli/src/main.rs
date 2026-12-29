@@ -63,8 +63,15 @@ enum Command {
         first: Vec<usize>,
         #[arg(long)]
         sequential: bool,
+        /// Upload after completion until cancelled or a seed limit is met.
         #[arg(long)]
         seed: bool,
+        /// Stop at this uploaded-to-verified ratio for the current run. Zero means unlimited.
+        #[arg(long, requires = "seed", default_value_t = 0.0)]
+        seed_ratio_limit: f64,
+        /// Stop after this many active seeding minutes in the current run. Zero means unlimited.
+        #[arg(long, requires = "seed", default_value_t = 0)]
+        seed_time_limit_mins: u32,
         #[arg(long)]
         private: bool,
         #[arg(long)]
@@ -213,6 +220,8 @@ async fn execute(cli: Cli) -> Result<(Value, u8)> {
             first,
             sequential,
             seed,
+            seed_ratio_limit,
+            seed_time_limit_mins,
             private,
             no_dht,
             no_trackers,
@@ -227,6 +236,8 @@ async fn execute(cli: Cli) -> Result<(Value, u8)> {
                 priority: first,
                 sequential,
                 seed,
+                seed_ratio_limit,
+                seed_time_limit_mins,
                 private,
                 disable_dht: no_dht,
                 disable_trackers: no_trackers,

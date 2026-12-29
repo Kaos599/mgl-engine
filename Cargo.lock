@@ -2123,6 +2123,7 @@ dependencies = [
  "bytes",
  "librqbit",
  "librqbit-sha1-wrapper",
+ "mgl-policy",
  "reqwest",
  "serde",
  "serde_json",

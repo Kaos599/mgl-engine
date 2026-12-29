@@ -6,9 +6,30 @@ The protocol implementation comes from [Maglev v1.8](https://github.com/Kaos599/
 
 `mgl_torrent::download(source, directory, options, callback, token)` accepts a local torrent file, a v1 magnet, a hex info hash or a public HTTPS torrent URL. Give each transfer its own private directory. Metadata, tracker URLs and potentially private tracker passkeys live in that directory. Do not mix unrelated files there or allow other writers. A file lock prevents another cooperating process from taking the directory during transfer or verification. Await shutdown after cancellation. The callback reports verified selected piece bytes and upload bytes for the session.
 
-Set `only_files` to nonempty zero-based file indices. A piece can straddle a selected file and a skipped neighbor. Checking and storing that piece needs bytes from both. `priority` sets file order. `sequential` prefers ascending pieces within each file, subject to availability, streaming demand and already reserved pieces. Network completion order can differ. `seed` keeps the transfer active until cancellation. Upload and download limits are bytes per second with a 16 KiB/s minimum for nonzero values. Zero means unlimited. Set `peer_limit`, `initial_peers`, `trackers` or a socket address in `listen` as needed. Local multicast discovery is off. Public torrents can use DHT, peer exchange and trackers. A marked private magnet uses its own tracker for metadata and suppresses public discovery. Set `private` for unmarked restricted magnets before resolving. Web seeds and exact sources must be public HTTPS. Do not treat P2P addresses or tracker endpoints as equivalent to this HTTP policy.
+Set `only_files` to nonempty zero-based file indices. A piece can straddle a selected file and a skipped neighbor. Checking and storing that piece needs bytes from both. `priority` sets file order. `sequential` prefers ascending pieces within each file, subject to availability, streaming demand and already reserved pieces. Network completion order can differ. `seed` enables uploads after completion. Upload and download limits are bytes per second with a 16 KiB/s minimum for nonzero values. Zero means unlimited. Set `peer_limit`, `initial_peers`, `trackers` or a socket address in `listen` as needed. Local multicast discovery is off. Public torrents can use DHT, peer exchange and trackers. A marked private magnet uses its own tracker for metadata and suppresses public discovery. Set `private` for unmarked restricted magnets before resolving. Web seeds and exact sources must be public HTTPS. Do not treat P2P addresses or tracker endpoints as equivalent to this HTTP policy.
 
 `download_with_handle` passes an initialized `Arc<ManagedTorrent>` to a second callback. Use the handle for live rate changes, tracker management, priority changes, diagnostics or a piece-aware `stream(file_index).await` reader implementing AsyncRead and AsyncSeek. Keep callbacks short and use a channel to hand the handle to another task. The caller must stop using it after cancellation. The low-level fork is exported as `mgl_torrent::librqbit` for advanced session controls. Callers bypassing the wrapper also assume responsibility for path ownership, discovery and web seed policy.
+
+## Seeding limits
+
+By default, uploads stop when the selected files finish. Enable `seed` or pass `--seed` to keep sharing. With no limits this continues until cancellation. Both limits default to zero, which disables that limit. A positive limit requires seeding. The first limit reached after completion ends the transfer successfully and the queue records it as complete.
+
+```sh
+mgl add dataset.torrent --output dataset --seed --seed-ratio-limit 1.5 --seed-time-limit-mins 30
+```
+
+```rust
+let options = mgl_torrent::Options {
+    seed: true,
+    seed_ratio_limit: 1.5,
+    seed_time_limit_mins: 30,
+    ..Default::default()
+};
+```
+
+The ratio follows [Maglev v1.8](https://github.com/Kaos599/Maglev/blob/v1.8/native/maglev-core/src/engine/tick.rs) and divides uploaded bytes by verified selected bytes. Uploads during download count. A zero denominator gives ratio zero. Only time spent live and finished counts toward the minute limit. The [scheduler](../crates/mgl-policy/src/scheduler.rs) caps each elapsed interval at five seconds to avoid charging long suspension gaps. Limits are sampled with progress, normally every 200 ms. A transfer can overshoot the threshold before its next sample. Use the separate upload rate limit to bound bandwidth.
+
+**Restart accounting** applies per worker invocation. The queue saves the configured limits. The portable adapter tracks upload counter resets during that invocation, but pausing and resuming a job or restarting the worker starts fresh upload and time counters. Rechecked data still counts toward verified bytes. Maglev’s lifetime counters and manual limit waivers are outside this adapter.
 
 ## Recovery
 
