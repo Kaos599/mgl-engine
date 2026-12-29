@@ -109,6 +109,17 @@ pub enum Request {
     },
 }
 
+// Old queue owners claim only "torrent". Their Options decoder ignores new
+// fields, so a legacy worker must never claim a job that requires seed limits.
+#[cfg(feature = "torrent")]
+fn torrent_protocol(options: &torrent::Options) -> &'static str {
+    if options.seed_ratio_limit > 0.0 || options.seed_time_limit_mins > 0 {
+        "torrent_limited"
+    } else {
+        "torrent"
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
 pub struct Schedule {
     /// Higher priorities run first. FIFO breaks ties.
@@ -214,7 +225,10 @@ fn job(row: &rusqlite::Row<'_>) -> rusqlite::Result<Job> {
     };
     Ok(Job {
         id: row.get(0)?,
-        protocol: row.get(1)?,
+        protocol: match row.get::<_, String>(1)? {
+            p if p == "torrent_limited" => "torrent".to_owned(),
+            p => p,
+        },
         output: PathBuf::from(row.get::<_, String>(2)?),
         state,
         active: row.get(4)?,
@@ -397,7 +411,7 @@ impl Engine {
                         .ok_or(Error::InvalidInput)?
                         .to_owned();
                 }
-                ("torrent", output)
+                (torrent_protocol(options), output)
             }
         };
         let name = path.file_name().ok_or(Error::InvalidInput)?.to_owned();
@@ -452,7 +466,7 @@ impl Engine {
             }
         }
         #[cfg(not(any(windows, target_os = "macos", target_os = "ios")))]
-        if protocol == "torrent" {
+        if matches!(protocol, "torrent" | "torrent_limited") {
             let mut rows = tx.prepare("SELECT output FROM jobs")?;
             for other in rows.query_map([], |r| r.get::<_, String>(0))? {
                 if Path::new(&other?).starts_with(&*path) {
@@ -631,8 +645,8 @@ impl Engine {
             }
             #[cfg(feature = "torrent")]
             r @ Request::Torrent { .. }
-                if protocol == "torrent"
-                    && matches!(&r,Request::Torrent{output,..} if output==path) =>
+                if matches!(&r,Request::Torrent{output,options,..}
+                    if output==path && protocol == torrent_protocol(options)) =>
             {
                 Ok(r)
             }
