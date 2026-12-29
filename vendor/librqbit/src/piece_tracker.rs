@@ -1,3 +1,4 @@
+// Modified from upstream by Maglev. See docs/torrent-inventory.tsv.
 //! Coordinates piece download state by wrapping ChunkTracker with inflight piece tracking.
 //!
 //! This module provides the [`PieceTracker`] type which encapsulates the relationship between

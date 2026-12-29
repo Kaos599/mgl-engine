@@ -1,3 +1,4 @@
+// Modified from upstream by MGL Engine. See docs/torrent-inventory.tsv.
 #[derive(thiserror::Error, Debug)]
 pub enum Error {
     #[error("invalid or unsupported torrent piece layout")]

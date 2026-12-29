@@ -1,3 +1,4 @@
+// Modified from upstream by Maglev and MGL Engine. See docs/torrent-inventory.tsv.
 pub mod initializing;
 pub mod live;
 mod notification;

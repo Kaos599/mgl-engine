@@ -1,3 +1,4 @@
+// Modified from upstream by Maglev. See docs/torrent-inventory.tsv.
 //!
 //! This crate provides everything necessary to download [torrents](https://en.wikipedia.org/wiki/BitTorrent).
 //!

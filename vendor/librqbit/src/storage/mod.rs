@@ -1,3 +1,4 @@
+// Modified from upstream by Maglev. See docs/torrent-inventory.tsv.
 //! Storage engine for torrent data.
 //!
 //! This is deliberately sync, not async by design, for several reasons.

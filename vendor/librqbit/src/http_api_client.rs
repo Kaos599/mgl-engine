@@ -1,3 +1,4 @@
+// Modified from upstream by Maglev. See docs/torrent-inventory.tsv.
 use anyhow::Context;
 use futures::{FutureExt, future::BoxFuture};
 use serde::Deserialize;
