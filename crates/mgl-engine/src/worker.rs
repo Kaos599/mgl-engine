@@ -170,7 +170,7 @@ impl Engine {
             .lock()
             .query_row(
                 "UPDATE jobs SET state='running',active=1
-            WHERE NOT (SELECT json_extract(value,'$.offline') IS 1 FROM settings WHERE id=1) AND id=(SELECT id FROM jobs WHERE active=0 AND state='queued' AND not_before<=?1 AND ((?2 AND protocol='http') OR (?3 AND protocol='torrent'))
+            WHERE NOT (SELECT json_extract(value,'$.offline') IS 1 FROM settings WHERE id=1) AND id=(SELECT id FROM jobs WHERE active=0 AND state='queued' AND not_before<=?1 AND ((?2 AND protocol='http') OR (?3 AND protocol IN ('torrent','torrent_limited')))
                 ORDER BY priority DESC,id LIMIT 1) RETURNING id",
                 params![now,cfg!(feature="http"),cfg!(feature="torrent")],
                 |r| r.get(0),
@@ -210,10 +210,11 @@ impl Engine {
     fn finish(&self, id: Id, a: &mut Active, result: Result<Option<String>>) -> Result<()> {
         self.snapshot(id, a)?;
         let (state, digest, error) = match result {
-            Ok(hash) if !a.stop.is_cancelled() || hash.is_some() => ("complete", hash, None),
-            _ if a.stop.is_cancelled() => ("queued", None, None),
+            // A torrent returns Ok(None) only after completion, including a seed
+            // limit hit. A later worker stop during storage drain cannot undo it.
+            Ok(hash) => ("complete", hash, None),
+            Err(_) if a.stop.is_cancelled() => ("queued", None, None),
             Err(e) => ("failed", None, Some(e.code().to_owned())),
-            Ok(_) => unreachable!(),
         };
         // A concurrent pause or cancellation wins over a stop acknowledgement.
         // If publication already succeeded, keep its receipt even if pause raced it.
@@ -300,5 +301,92 @@ impl Engine {
                 _ = tokio::time::sleep(Duration::from_millis(wait)) => {}
             }
         }
+    }
+}
+
+#[cfg(all(test, feature = "torrent"))]
+mod seed_tests {
+    use super::*;
+
+    fn enqueue(engine: &Engine, output: PathBuf, ratio: f64, minutes: u32) -> Result<Id> {
+        engine.enqueue(
+            Request::Torrent {
+                source: "0123456789012345678901234567890123456789".into(),
+                output,
+                options: torrent::Options {
+                    seed: true,
+                    seed_ratio_limit: ratio,
+                    seed_time_limit_mins: minutes,
+                    ..Default::default()
+                },
+            },
+            Schedule::default(),
+        )
+    }
+
+    #[test]
+    fn old_workers_cannot_claim_jobs_requiring_seeding_limits() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let engine = Engine::open(dir.path().join("queue"))?;
+        let ratio = enqueue(&engine, dir.path().join("ratio"), 1.25, 0)?;
+        let time = enqueue(&engine, dir.path().join("time"), 0.0, 5)?;
+        let plain = enqueue(&engine, dir.path().join("plain"), 0.0, 0)?;
+        // The protocol predicate used by workers before bounded seeding.
+        let legacy: Vec<Id> = engine
+            .db
+            .lock()
+            .prepare(
+                "SELECT id FROM jobs WHERE active=0 AND state='queued' AND protocol='torrent'",
+            )?
+            .query_map([], |row| row.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        assert_eq!(legacy, vec![plain]);
+        drop(engine);
+        let engine = Engine::open(dir.path().join("queue"))?;
+        for (id, expected_ratio, expected_minutes) in [(ratio, 1.25, 0), (time, 0.0, 5)] {
+            assert_eq!(engine.claim()?, Some(id));
+            assert_eq!(engine.status(id)?.protocol, "torrent");
+            assert!(matches!(engine.request(id)?, Request::Torrent{options, ..}
+                if options.seed && options.seed_ratio_limit == expected_ratio &&
+                   options.seed_time_limit_mins == expected_minutes));
+        }
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn late_worker_stop_preserves_completion_and_explicit_cancellation() -> Result<()> {
+        for (success, cancel, expected) in [
+            (true, false, State::Complete),
+            (true, true, State::Cancelled),
+            (false, false, State::Queued),
+        ] {
+            let dir = tempfile::tempdir()?;
+            let engine = Engine::open(dir.path().join("queue"))?;
+            let id = enqueue(&engine, dir.path().join("output"), 1.0, 0)?;
+            assert_eq!(engine.claim()?, Some(id));
+            let mut active = Active {
+                stop: CancellationToken::new(),
+                progress: Default::default(),
+                saved: Progress::default(),
+                task: tokio::spawn(async { Ok(None) }),
+            };
+            if cancel {
+                engine.cancel(id)?;
+            }
+            active.stop.cancel();
+            engine.finish(
+                id,
+                &mut active,
+                if success {
+                    Ok(None)
+                } else {
+                    Err(Error::Torrent)
+                },
+            )?;
+            let job = engine.status(id)?;
+            assert_eq!(job.state, expected);
+            assert!(!job.active);
+        }
+        Ok(())
     }
 }

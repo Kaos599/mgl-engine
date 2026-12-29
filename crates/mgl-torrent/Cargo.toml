@@ -7,6 +7,7 @@ description = "Portable BitTorrent transfers using Maglev's rqbit fork"
 publish = false
 
 [dependencies]
+mgl-policy = { path = "../mgl-policy" }
 anyhow = "1"
 bytes = "1"
 sha2 = "0.10"
