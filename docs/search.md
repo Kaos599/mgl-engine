@@ -1,4 +1,4 @@
-# Search indexes with MGL
+# Search torrent and media indexes with Maglev
 
 The CLI includes Maglev v1.8's 46 built-in search providers and a Torznab
 connector. Use only sources and content you have permission to access. The
@@ -8,10 +8,10 @@ require a browser check.
 ## Look up a title
 
 ```sh
-mgl indexers
-mgl search "Ubuntu 24.04" --indexer archive --category apps
-mgl --json search "Ubuntu" --indexer archive,linuxtracker --sort seeders --limit 20
-mgl search "Pride and Prejudice" --indexer gutenberg
+maglev indexers
+maglev search "Ubuntu 24.04" --indexer archive --category apps
+maglev --json search "Ubuntu" --indexer archive,linuxtracker --sort seeders --limit 20
+maglev search "Pride and Prejudice" --indexer gutenberg
 ```
 
 Without `--indexer`, the query goes to Knaben, Internet Archive, Nyaa, YTS,
@@ -32,7 +32,7 @@ use IMDb to identify the series. Use only a trusted mirror.
 - `--limit` is per provider (1–100, default 50). Pages start at 1.
   For Torrents-CSV, pass the previous source's `next_cursor` as `--after`
   with the next page. `--timeout` allows 1–60 seconds per source (default 8).
-- `--trusted-only` filters TPB uploaders. `mgl indexers --adult` includes
+- `--trusted-only` filters TPB uploaders. `maglev indexers --adult` includes
   adult-only providers. Adult queries require `--adult`. Mixing those results
   into the all category also requires `--adult-in-all`. Labels and title
   heuristics cannot guarantee content suitability.
@@ -51,7 +51,7 @@ through a secret manager or a hidden shell prompt. For example, in Bash.
 export MGL_TORZNAB_HOME_URL='http://127.0.0.1:9696/1/api'
 read -rs -p 'Indexer key ' MGL_TORZNAB_HOME_KEY
 export MGL_TORZNAB_HOME_KEY
-mgl --json search "Ubuntu" --indexer home
+maglev --json search "Ubuntu" --indexer home
 unset MGL_TORZNAB_HOME_KEY
 ```
 
@@ -68,10 +68,10 @@ Inspect the result's title, sources, warning and privacy policy. Copy its
 `selection` token and repeat the query with the same indexers and filters.
 
 ```sh
-mgl --json search "Ubuntu" --category apps --indexer archive
-mgl search "Ubuntu" --category apps --indexer archive --select TOKEN --output ./ubuntu --enqueue
-mgl run
-mgl verify 1
+maglev --json search "Ubuntu" --category apps --indexer archive
+maglev search "Ubuntu" --category apps --indexer archive --select TOKEN --output ./ubuntu --enqueue
+maglev run
+maglev verify 1
 ```
 
 Replace `TOKEN` and the job ID with your actual values. The CLI searches
@@ -80,7 +80,7 @@ Changed or missing selections return exit 3. Refresh the listing if that
 happens. A token checks consistency. It cannot authenticate content. The CLI never
 chooses a result solely by position. For direct Gutenberg and LibriVox results
 `--output` is a file. For torrents it is a dedicated directory. Without
-`--enqueue` the CLI tries to drain ready jobs as with `mgl add`.
+`--enqueue` the CLI tries to drain ready jobs as with `maglev add`.
 
 The CLI omits raw magnets, tracker URLs and download links from result JSON.
 Treat titles, info hashes and provider names as sensitive too. A private

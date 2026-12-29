@@ -1,15 +1,27 @@
-# MGL Engine
+# Maglev — Rust download manager for HTTP and BitTorrent
 
-MGL is a Rust library and command line client for resumable HTTP(S) and BitTorrent v1 downloads. It extracts the transfer drivers from [Maglev v1.8](https://github.com/Kaos599/Maglev/tree/v1.8). The engine runs independently of the Android application. This is a development build. See the [verification report](REPORT.md) for measured results and [PARITY.md](PARITY.md) for differences and integration limits.
+Search indexes, queue magnet links, resume interrupted downloads and verify files from one terminal. **Maglev** combines a keyboard-driven Ratatui interface with a JSON CLI for scripts and AI agents. The native executable runs on its own, without Node.js, Bun, Python or a Rust toolchain.
 
-## Interactive terminal
+![Maglev terminal search with a high-speed train and skyline](docs/images/maglev.png)
 
-On Linux and macOS, run `mgl tui` with Python 3.10+ and curses. Search, paste
-a link or drop a local torrent path. Mark rows with Space, press D to review
-the batch and confirm with Enter. Tab opens transfers and ? shows the keys.
-See the [terminal guide](docs/terminal.md) for setup, indexers and worker controls.
+[Terminal shortcuts](docs/terminal.md) · [Agent workflows](docs/agents.md) · [Indexer search](docs/search.md) · [npm and Bun](npm/README.md) · [Rust SDK](#embed-in-rust)
 
-## Try the CLI
+## Install Maglev
+
+Use a verified binary for your platform. On Unix, make it executable with `chmod +x maglev` and run `./maglev`. Put it in a directory on your PATH to use `maglev` anywhere. The repository is in development. There is no published registry package or public binary release yet.
+
+If you have a [locally packed native tarball](npm/PACKAGING.md), install it using either command below. This example is for x86-64 GNU/Linux. Both package managers install the native command directly.
+
+```sh
+npm install -g --ignore-scripts ./kaos599-maglev-linux-x64-gnu-0.1.0.tgz
+# or
+bun add -g --ignore-scripts ./kaos599-maglev-linux-x64-gnu-0.1.0.tgz
+```
+
+Run **`maglev`** to open the terminal. Type a title or paste a URL, magnet or torrent path. Press Enter to review, Tab to see transfers, Shift+Tab for settings, or ? for help. The Media tab classifies URLs and MIME types locally. For automation, start with `maglev --json describe`.
+
+## Build from source and try the CLI
+
 
 Build with current stable Rust, a native C/C++ toolchain, CMake and Perl. Cargo builds bundled SQLite and TLS dependencies. The development code is on `dev`. Clone that branch and build the CLI from source.
 
@@ -19,31 +31,31 @@ cd mgl-engine
 cargo build --locked -p mgl-cli --release
 export PATH="$PWD/target/release:$PATH"
 export MGL_STATE_DIR="$HOME/.mgl"
-mgl download https://example.org/ --output example.html --segments 4
-mgl --json list
-mgl status 1
-mgl verify 1
-mgl stats
+maglev download https://example.org/ --output example.html --segments 4
+maglev --json list
+maglev status 1
+maglev verify 1
+maglev stats
 ```
 
 Use the returned job ID on an existing queue. For a trusted torrent file, enqueue a selection and run a foreground worker. File indices start at zero.
 
 ```sh
-mgl add ./dataset.torrent --output ./dataset --files 0,2 --first 2 --enqueue
-mgl run --watch
+maglev add ./dataset.torrent --output ./dataset --files 0,2 --first 2 --enqueue
+maglev run --watch
 ```
 
 Use a second terminal with the same state directory. The following example controls job 2.
 
 ```sh
-mgl pause 2
-mgl resume 2 --enqueue
-mgl config --parallelism 2 --download-bps 4000000
-mgl config --offline true
-mgl config --offline false
-mgl cancel 2
-mgl status 2
-mgl remove 2
+maglev pause 2
+maglev resume 2 --enqueue
+maglev config --parallelism 2 --download-bps 4000000
+maglev config --offline true
+maglev config --offline false
+maglev cancel 2
+maglev status 2
+maglev remove 2
 ```
 
 - The default directory is `.mgl` under the current directory. Use `--state-dir` or `MGL_STATE_DIR` for a shared queue. Keep it private. Full requests are stored in plaintext. See [SECURITY.md](SECURITY.md).
@@ -51,14 +63,14 @@ mgl remove 2
 - `--priority` chooses which waiting job starts first. `--not-before` takes Unix seconds. `--limit` sets a per-transfer byte rate. Global budgets divide evenly across configured slots. Set at least 16384 bytes/s per torrent slot when limiting. Use `--sha256` with an independently verified expected HTTP digest. HTTP headers and proxies are available through `-H` and `--proxy`. Avoid passing secrets through shell history.
 - Give each torrent a dedicated, trusted directory. `add` accepts a local torrent, magnet, hex info hash or a supported HTTPS torrent URL. Supply initial peer addresses with repeatable `--peer IP:PORT` and set the listener with `--listen IP:PORT`. Use `--no-trackers` or `--no-web-seeds` to control those sources. Use `--private` for restricted discovery, `--no-dht` to disable DHT, `--sequential` to prefer piece order and `--seed` to stay active after completion. Add `--seed-ratio-limit 1.5 --seed-time-limit-mins 30` to stop at either threshold. [Seed counters](docs/torrent.md) reset when the transfer restarts.
 - Wait for `active: false` after a stop. Cancellation is terminal. Removal forgets a stopped record. Neither operation deletes published files. HTTP cancellation discards private partials. Torrents retain data and resume information. Verification requires an idle worker and a completed row.
-- `--json` prints a machine-readable result. Exit 0 indicates success or accepted intent. A background job can fail later. Exit 1 indicates a transfer, storage or verification failure, 2 invalid input, 3 missing ID, 4 ownership or state conflict, and 130 a graceful interruption. Clap usage errors go to standard error.
+- `--json` prints a machine-readable result. Exit 0 indicates success or accepted intent. A background job can fail later. Exit 1 indicates a transfer, storage or verification failure, 2 invalid input, 3 missing ID, 4 ownership or state conflict, and 130 a graceful interruption. With `--json`, invalid command arguments return a JSON error on stdout.
 
 ## Search indexes
 
 ```sh
-mgl indexers
-mgl search "Ubuntu 24.04" --category apps --indexer archive
-mgl --json search "Ubuntu" --indexer archive,linuxtracker --sort seeders --limit 20
+maglev indexers
+maglev search "Ubuntu 24.04" --category apps --indexer archive
+maglev --json search "Ubuntu" --indexer archive,linuxtracker --sort seeders --limit 20
 ```
 
 The CLI searches the six Maglev defaults when no indexer is specified. Use `--indexer` to send the query only to selected sources. The [search guide](docs/search.md) covers provider selection, Jackett and Prowlarr credentials, filters, privacy and queuing a result with `--select`.
@@ -115,8 +127,10 @@ The default features are `http,torrent`. For a minimal HTTP build run `cargo bui
 
 ## Engineering and provenance
 
+The Rust library extracts resumable HTTP(S) and BitTorrent v1 drivers from [Maglev v1.8](https://github.com/Kaos599/Maglev/tree/v1.8). See the [verification report](REPORT.md) for measured results and [parity matrix](PARITY.md) for integration limits.
+
 - [Queue ownership, recovery, events and versioning](docs/architecture/queue.md)
 - [Source inventory](MIGRATION.md) and [architecture decisions](docs/architecture/extraction.md)
 - [Formal models](formal/README.md), [performance lab](benchmarks/README.md), [roadmap](ROADMAP.md) and [contributor checks](CONTRIBUTING.md)
 
-MGL Engine follows Maglev's [GPL-3.0 licence](LICENSE). Original Maglev contributors and the authors of [rqbit](https://github.com/ikatson/rqbit) retain their rights. See [the patch ledger](vendor/librqbit/MAGLEV_PATCH.md) and [file inventory](docs/torrent-inventory.tsv) for upstream attribution and changes. Vendored components retain their own notices.
+Maglev follows Maglev's [GPL-3.0 licence](LICENSE). Original Maglev contributors and the authors of [rqbit](https://github.com/ikatson/rqbit) retain their rights. See [the patch ledger](vendor/librqbit/MAGLEV_PATCH.md) and [file inventory](docs/torrent-inventory.tsv) for upstream attribution and changes. Vendored components retain their own notices.

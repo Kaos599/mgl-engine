@@ -11,7 +11,7 @@ use tokio::{
 async fn run(root: &Path, server: &str, args: &[&str], exit: i32) -> Value {
     let output = timeout(
         Duration::from_secs(35),
-        Command::new(env!("CARGO_BIN_EXE_mgl"))
+        Command::new(env!("CARGO_BIN_EXE_maglev"))
             .kill_on_drop(true)
             .current_dir(root)
             .env("MGL_TORZNAB_HOME_URL", server)

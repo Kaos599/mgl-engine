@@ -20,14 +20,14 @@ Omit `--rev` to use HEAD. The checkout must contain the commit. Each client has 
 
 ## Cross-client BitTorrent test
 
-The Linux x86-64 portability job runs this fixture against the debug CLI. Use an isolated CPython 3.12 environment with the pinned libtorrent-rasterbar wheel. The packaged CLI can replace `target/release/mgl` in the last command.
+The Linux x86-64 portability job runs this fixture against the debug CLI. Use an isolated CPython 3.12 environment with the pinned libtorrent-rasterbar wheel. The packaged CLI can replace `target/release/maglev` in the last command.
 
 ```sh
 cargo build --locked --release -p mgl-cli
 peer_venv=$(mktemp -d)
 python3 -m venv "$peer_venv"
 "$peer_venv/bin/python" -m pip install --only-binary=:all: --require-hashes -r scripts/consumer_lab/peer-requirements.txt
-"$peer_venv/bin/python" scripts/independent_peer.py target/release/mgl
+"$peer_venv/bin/python" scripts/independent_peer.py target/release/maglev
 ```
 
 The fixture creates a deterministic 8,388,721-byte v1 torrent with 128 KiB pieces. It supplies two explicit loopback peers. Initially only the first serves the torrent. The lab kills the worker during download, removes the first seed, reads the partial payload, counts intact pieces and changes one byte in an intact piece. A replacement seed then serves the restarted worker. The upload counter must cover all missing and damaged pieces while saving at least 512 KiB relative to a full download.

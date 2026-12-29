@@ -12,7 +12,7 @@ async fn run(root: &Path, args: &[&str]) -> serde_json::Value {
 async fn run_with_server(root: &Path, args: &[&str], server: &str) -> serde_json::Value {
     let result = timeout(
         Duration::from_secs(60),
-        Command::new(env!("CARGO_BIN_EXE_mgl"))
+        Command::new(env!("CARGO_BIN_EXE_maglev"))
             .env("MGL_TORZNAB_LAB_URL", server)
             .env("MGL_TORZNAB_LAB_KEY", "sample + key")
             .kill_on_drop(true)
@@ -151,7 +151,7 @@ async fn seed_limits_require_opt_in_and_a_finite_ratio() {
         &["--seed", "--seed-ratio-limit", "NaN"],
         &["--seed", "--seed-ratio-limit=-0.5"],
     ] {
-        let result = Command::new(env!("CARGO_BIN_EXE_mgl"))
+        let result = Command::new(env!("CARGO_BIN_EXE_maglev"))
             .current_dir(dir.path())
             .args(["--state-dir", "queue", "--json", "add", hash, "--enqueue"])
             .args(flags)

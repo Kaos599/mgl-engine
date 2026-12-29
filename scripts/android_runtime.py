@@ -82,7 +82,7 @@ def linked_binaries(dest):
         if len(selected) != 1:
             raise RuntimeError(f"Expected exactly one linked {name} test: {selected}")
         binaries[name] = selected.pop()
-    binaries["mgl"] = dest / "mgl"
+    binaries["mgl"] = dest / "maglev"
     for path in binaries.values():
         with path.open("rb") as stream:
             header = stream.read(20)

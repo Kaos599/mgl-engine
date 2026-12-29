@@ -3,7 +3,7 @@
 Run from the workspace root on a trusted volume with at least 9 GiB free. Build with `cargo build --locked -p mgl-cli`. The loopback fixture uses a private temporary directory, writes 4,097 MiB of repeated data from memory and verifies the whole file twice. The command below shows the default Cargo output path. The recorded run used a separate CARGO_TARGET_DIR and TMPDIR on the same Linux host.
 
 ```sh
-PYTHONPATH=benchmarks/http python3 - target/debug/mgl <<'PYTHON'
+PYTHONPATH=benchmarks/http python3 - target/debug/maglev <<'PYTHON'
 import hashlib, http.server, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, time
 from pair import CHUNK, Origin
 
