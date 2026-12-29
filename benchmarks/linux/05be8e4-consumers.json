@@ -1,0 +1,72 @@
+{
+  "platform": "Linux x86-64",
+  "rustc": "1.101.0",
+  "python": "3.12.14",
+  "engine_commit": "05be8e4b35df42ac5e72a171aa32ea80e850a5a0",
+  "lab_commit": "14b8eeb36de491ca5d8f070e98e7b27fe84e7624",
+  "cli_build_tree": "5aac93428c2f4bb97db777387aaa9e9c1c30a500",
+  "cli_sha256": "f5ef04f1fc886a9e52b4ee2f3ba1e822318bbc9815c5989a4a0ee9881ba4f4c9",
+  "commands": [
+    "python3 scripts/consumer_lab/run.py . --rev 05be8e4b35df42ac5e72a171aa32ea80e850a5a0",
+    "python3 scripts/independent_peer.py target/release/mgl"
+  ],
+  "environment": "Cargo offline with previously cached Git and registry sources. Separate temporary consumers with a shared target directory. Packaged optimized CLI and Python libtorrent 2.0.16. All payloads generated on loopback.",
+  "clients": [
+    "Testing 05be8e4b35df42ac5e72a171aa32ea80e850a5a0",
+    "direct ['mgl-http', 'mgl-policy']",
+    "Exact byte comparison passed, 16,777,317 bytes, SHA-256 aaf3399e013c54eb1a3657455c2211fac0acfd32b544c329742c0682b4b0e099",
+    "Probe and sorted body ranges [(0, 0), (0, 4194329), (4194330, 8388658), (8388659, 12582987), (12582988, 16777316)]",
+    "PASS, contiguous segmented transfer",
+    "queue ['mgl-engine', 'mgl-http', 'mgl-policy']",
+    "Queue persisted the job, recovered it, completed and verified it after reopening",
+    "Exact byte comparison passed, 16,777,317 bytes, SHA-256 aaf3399e013c54eb1a3657455c2211fac0acfd32b544c329742c0682b4b0e099",
+    "Probe and sorted body ranges [(0, 0), (0, 4194329), (4194330, 8388658), (8388659, 12582987), (12582988, 16777316)]",
+    "PASS, contiguous segmented transfer",
+    "torrent ['mgl-engine', 'mgl-policy', 'mgl-torrent']",
+    "PASS magnet via one loopback TCP seed, persisted queue, 1048913 bytes / 17 pieces identical, offline verification and corruption rejection"
+  ],
+  "peer_recovery": [
+    {
+      "libtorrent": "2.0.16.0",
+      "bytes": 8388721,
+      "sha256": "01d0c017bd6af4c9e3ea4a1de5472377919c57be0aef33285872144e7f25a419",
+      "observed_before_kill": 1048689,
+      "intact_before_damage": 1310833,
+      "damaged_offset": 0,
+      "piece_bytes": 131072,
+      "required_bytes": 7208960,
+      "replacement_payload_bytes": 7208960,
+      "mgl_uploaded": 8388721,
+      "verified": true,
+      "seed_ratio_limit": 1
+    },
+    {
+      "libtorrent": "2.0.16.0",
+      "bytes": 8388721,
+      "sha256": "01d0c017bd6af4c9e3ea4a1de5472377919c57be0aef33285872144e7f25a419",
+      "observed_before_kill": 1179761,
+      "intact_before_damage": 1441905,
+      "damaged_offset": 0,
+      "piece_bytes": 131072,
+      "required_bytes": 7077888,
+      "replacement_payload_bytes": 7077888,
+      "mgl_uploaded": 8388721,
+      "verified": true,
+      "seed_ratio_limit": 1
+    },
+    {
+      "libtorrent": "2.0.16.0",
+      "bytes": 8388721,
+      "sha256": "01d0c017bd6af4c9e3ea4a1de5472377919c57be0aef33285872144e7f25a419",
+      "observed_before_kill": 1048689,
+      "intact_before_damage": 1179761,
+      "damaged_offset": 0,
+      "piece_bytes": 131072,
+      "required_bytes": 7340032,
+      "replacement_payload_bytes": 7340032,
+      "mgl_uploaded": 8388721,
+      "verified": true,
+      "seed_ratio_limit": 1
+    }
+  ]
+}

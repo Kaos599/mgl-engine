@@ -21,10 +21,13 @@ Use [Maglev 1.8 final](https://github.com/Kaos599/Maglev/releases/tag/v1.8), com
 - [x] Compare the protocol fork and standalone adapter separately, including offline restart in [#10](https://github.com/Kaos599/mgl-engine/pull/10).
 - [x] Test local proxy and TLS handling in [#11](https://github.com/Kaos599/mgl-engine/pull/11). Verify real Linux storage exhaustion and route changes in [#12](https://github.com/Kaos599/mgl-engine/pull/12).
 - [x] Exercise local tracker, PEX, DHT and web seed transfers and correct peer exchange in [#13](https://github.com/Kaos599/mgl-engine/pull/13).
+- [x] Test three fresh Git clients plus forced restart, piece repair, replacement peer and bounded upload with libtorrent in [#15](https://github.com/Kaos599/mgl-engine/pull/15). See the [observations](benchmarks/linux/05be8e4-consumers.json).
 
 See the [verification report](REPORT.md) for scope, evidence and remaining limitations.
 
 ## Remaining promotion gates
+
+Restore GitHub Actions scheduling after the account billing block. Recheck the open evidence and lab PRs and the dev push before relying on their hosted results.
 
 1. Repeat optimized paired trials on idle, matched hardware. Include TLS, congested networks and mixed queues. Profile the remaining first-start cost. Keep all results, investigate differences over 5% and attach the commands, toolchain and hardware.
 2. Exercise large sparse payloads and 24-hour transfers with traffic shaping. Exercise physical handoff and proxy changes beyond the virtual interface test. Test real full volumes, removal, case folding, power loss and file delivery on every supported filesystem.
