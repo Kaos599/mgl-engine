@@ -3,7 +3,7 @@
 //! must exclude other writers, including from outside the engine.
 use anyhow::{Context, Result, bail, ensure};
 use bytes::Bytes;
-use librqbit::{ByteBuf, ValidatedTorrentMetaV1Info, torrent_from_bytes};
+use librqbit::{ByteBuf, TorrentMetaV1Info, ValidatedTorrentMetaV1Info, torrent_from_bytes};
 use sha1w::ISha1;
 use sha2::{Digest, Sha256};
 use std::{
@@ -80,12 +80,11 @@ pub fn save(root: &Path, source: &str, bytes: &[u8]) -> Result<()> {
 
 pub fn inspect<'a>(
     root: &Path,
-    bytes: &'a [u8],
+    info: TorrentMetaV1Info<ByteBuf<'a>>,
     only: Option<&[usize]>,
     resume: bool,
 ) -> Result<ValidatedTorrentMetaV1Info<ByteBuf<'a>>> {
-    let meta = torrent_from_bytes(bytes)?;
-    let info = meta.info.data.validate()?;
+    let info = info.validate()?;
     ensure!(
         info.info().pieces.as_ref().len() as u64 == u64::from(info.lengths().total_pieces()) * 20,
         "wrong number of piece hashes"
@@ -152,7 +151,7 @@ pub fn inspect<'a>(
 /// Recompute selected hashes without allowing the storage backend to resize
 /// missing/truncated members. A boundary piece can span unselected neighbors.
 pub fn verify(root: &Path, bytes: &[u8], only: Option<&[usize]>) -> Result<()> {
-    let info = inspect(root, bytes, only, true)?;
+    let info = inspect(root, torrent_from_bytes(bytes)?.info.data, only, true)?;
     let selected = only.map(|ids| ids.iter().copied().collect::<HashSet<_>>());
     let files: Vec<_> = info.iter_file_details_ext().collect();
     let mut needed = vec![false; info.lengths().total_pieces() as usize];
@@ -234,7 +233,12 @@ mod tests {
     fn a_padding_only_selection_cannot_verify() -> Result<()> {
         let dir = tempfile::tempdir()?;
         let bytes=b"d4:infod5:filesld6:lengthi1e4:pathl1:aeed4:attr1:p6:lengthi1e4:pathl1:beee4:name4:docs12:piece lengthi16384e6:pieces20:aaaaaaaaaaaaaaaaaaaaee";
-        inspect(dir.path(), bytes, Some(&[0]), false)?;
+        inspect(
+            dir.path(),
+            torrent_from_bytes(bytes)?.info.data,
+            Some(&[0]),
+            false,
+        )?;
         assert!(verify(dir.path(), bytes, Some(&[1])).is_err());
         Ok(())
     }
@@ -278,7 +282,7 @@ mod tests {
         std::os::unix::fs::symlink(outside.path(), dir.path().join("a"))?;
         let bytes =
             b"d4:infod6:lengthi1e4:name1:a12:piece lengthi16384e6:pieces20:aaaaaaaaaaaaaaaaaaaaee";
-        assert!(inspect(dir.path(), bytes, None, true).is_err());
+        assert!(inspect(dir.path(), torrent_from_bytes(bytes)?.info.data, None, true).is_err());
         Ok(())
     }
 }

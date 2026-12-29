@@ -72,10 +72,7 @@ pub(super) fn public_https_client(total: Option<Duration>) -> Result<reqwest::Cl
 /// The web seeds one torrent may use: its magnet's `ws` links plus the `url-list` of its .torrent bytes, kept only
 /// when they are public https (the same rule as `xs` links). A .torrent can name any address, so without this a
 /// file could make the phone send requests to the router or a service on the phone itself.
-pub(super) fn web_seeds_for(magnet_seeds: &[String], torrent_bytes: &[u8]) -> Vec<String> {
-    let from_file = librqbit::torrent_from_bytes(torrent_bytes)
-        .map(|t| t.url_list)
-        .unwrap_or_default();
+pub(super) fn web_seeds_for(magnet_seeds: &[String], from_file: &[String]) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     for url in magnet_seeds.iter().chain(from_file.iter()) {
         if crate::source::is_fetchable_https(url) && !out.contains(url) {
@@ -260,4 +257,27 @@ pub fn looks_like_lan_name(host: &str) -> bool {
         || h.ends_with(".lan")
         || h.ends_with(".home.arpa")
         || h.ends_with(".localdomain")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn merge_magnet_and_metainfo_seeds_with_the_public_https_filter() {
+        let magnet = [
+            "https://example.org/seed".to_owned(),
+            "https://localhost/".to_owned(),
+        ];
+        let file = [
+            magnet[0].clone(),
+            "https://127.0.0.1/local".to_owned(),
+            "http://example.net/plain".to_owned(),
+            "https://example.net/other".to_owned(),
+        ];
+        assert_eq!(
+            web_seeds_for(&magnet, &file),
+            ["https://example.org/seed", "https://example.net/other"]
+        );
+    }
 }

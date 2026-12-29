@@ -44,9 +44,19 @@ jobs:
             python3 crates/mgl-torrent/benchmarks/compare.py ../baseline --mib 64 --rounds 9 > results.json
           fi
           python3 -c 'import json; print("MEASUREMENT",json.dumps(json.load(open("results.json"))))'
+      - name: Measure torrent metadata and durable resume stages
+        if: matrix.protocol == 'torrent'
+        working-directory: engine
+        run: |
+          set -euo pipefail
+          cargo test --locked --release -p mgl-torrent --lib startup::local_file_stages -- --ignored --nocapture | tee storage.log
+          sed -n 's/^.*STORAGE_STAGES //p' storage.log > storage.json
+          python3 -c 'import json; assert len(json.load(open("storage.json"))) == 48'
       - uses: actions/upload-artifact@v6
         with:
           name: paired-${{ matrix.protocol }}
-          path: engine/results.json
+          path: |
+            engine/results.json
+            engine/storage.json
   candidate:
     uses: ./.github/workflows/candidate.yml

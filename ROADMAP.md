@@ -22,6 +22,7 @@ Use [Maglev 1.8 final](https://github.com/Kaos599/Maglev/releases/tag/v1.8), com
 - [x] Test local proxy and TLS handling in [#11](https://github.com/Kaos599/mgl-engine/pull/11). Verify real Linux storage exhaustion and route changes in [#12](https://github.com/Kaos599/mgl-engine/pull/12).
 - [x] Exercise local tracker, PEX, DHT and web seed transfers and correct peer exchange in [#13](https://github.com/Kaos599/mgl-engine/pull/13).
 - [x] Test three fresh Git clients plus forced restart, piece repair, replacement peer and bounded upload with libtorrent in [#15](https://github.com/Kaos599/mgl-engine/pull/15). See the [observations](benchmarks/linux/05be8e4-consumers.json).
+- [x] Reuse decoded metainfo during transfer admission, consolidate bounded local reads and measure the [metadata and resume stages](benchmarks/torrent/README.md#local-metadata-stages).
 
 See the [verification report](REPORT.md) for scope, evidence and remaining limitations.
 
