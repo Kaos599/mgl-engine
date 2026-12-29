@@ -39,17 +39,16 @@ pub(crate) struct Book {
 
 /// Poll projection of a persisted book. Only waiting rows need a generation
 /// alongside the transfer ID. Retired owners never authorize cleanup.
-pub(crate) struct Outbox {
-    pub(crate) pending: Vec<String>,
-    pub(crate) live: BTreeSet<String>,
+pub struct Outbox {
+    pub pending: Vec<String>,
+    pub live: BTreeSet<String>,
     waiting: BTreeMap<String, String>,
-    pub(crate) settled: Vec<String>,
-    unavailable: bool,
+    pub settled: Vec<String>,
+    pub unavailable: bool,
 }
 
-#[cfg(test)]
 impl Outbox {
-    pub(crate) fn key(&self, id: &str) -> Option<&str> {
+    pub fn key(&self, id: &str) -> Option<&str> {
         self.waiting.get(id).map(String::as_str)
     }
 }
@@ -111,16 +110,6 @@ impl Book {
         self.rows.insert(id.to_owned(), Lifetime { key, phase });
     }
 
-    fn register_legacy(&mut self, id: &str) {
-        if self.rows.contains_key(id) {
-            return;
-        }
-        self.register(id, false, "t");
-        if let Some(row) = self.rows.get_mut(id) {
-            row.phase = Phase::Checking;
-        }
-    }
-
     pub(crate) fn outbox(&self) -> Outbox {
         let mut waiting = BTreeMap::new();
         let mut settled = Vec::new();
@@ -142,6 +131,7 @@ impl Book {
         }
     }
 
+    #[cfg(all(test, unix))]
     pub(crate) fn key(&self, id: &str) -> Option<&str> {
         self.rows.get(id).map(|row| row.key.as_str())
     }
@@ -249,7 +239,7 @@ impl Book {
 /// Only the app's own staging directory and its descendants need publication.
 #[derive(Clone)]
 
-pub(crate) enum Staging {
+pub enum Staging {
     Direct,
     Root(PathBuf),
     Unknown,

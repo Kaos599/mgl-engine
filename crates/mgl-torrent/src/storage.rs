@@ -202,3 +202,46 @@ pub fn verify(root: &Path, bytes: &[u8], only: Option<&[usize]>) -> Result<()> {
     }
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn corrupt_or_rebound_metadata_is_rejected() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let root = dir.path();
+        let record = root.join(CACHE);
+        save(root, "source", b"metadata")?;
+        assert_eq!(&load(&record, "source").await?[..], b"metadata");
+        assert!(load(&record, "changed").await.is_err());
+        let mut bytes = fs::read(&record)?;
+        bytes[HEADER] ^= 1;
+        fs::write(&record, &bytes)?;
+        assert!(load(&record, "source").await.is_err());
+        assert!(save(root, "source", b"other").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn directory_has_one_owner() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let guard = lock(dir.path())?;
+        assert!(lock(dir.path()).is_err());
+        drop(guard);
+        lock(dir.path())?;
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn payload_may_not_redirect_a_resume() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let outside = tempfile::NamedTempFile::new()?;
+        std::os::unix::fs::symlink(outside.path(), dir.path().join("a"))?;
+        let bytes =
+            b"d4:infod6:lengthi1e4:name1:a12:piece lengthi16384e6:pieces20:aaaaaaaaaaaaaaaaaaaaee";
+        assert!(inspect(dir.path(), bytes, None, true).is_err());
+        Ok(())
+    }
+}

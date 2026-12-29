@@ -338,7 +338,7 @@ impl Downloads {
     /// The transfer task of one download: prepare the part file, then request, judge, write, retry.
     pub(super) async fn transfer(self: Arc<Self>, id: String) {
         if self.update(&id, |r, _| r.stream.is_some()).unwrap_or(false) {
-            tokio::task::block_in_place(|| self.trust_syncs(&id));
+            crate::file_io(|| self.trust_syncs(&id));
             return self.transfer_stream(id).await;
         }
         // A download restored before its probe ran has no name yet.
@@ -444,9 +444,7 @@ impl Downloads {
             }
             // The count is back at what the resume record claims, and the rest is fetched again. Only then do syncs count
             // again: before it, a pause and a new link would record bytes that a failed sync has lost.
-            match tokio::task::block_in_place(|| {
-                self.claim_part(&id).inspect(|_| self.trust_syncs(&id))
-            }) {
+            match crate::file_io(|| self.claim_part(&id).inspect(|_| self.trust_syncs(&id))) {
                 Ok(false) => {}
                 Ok(true) => return self.finish_whole(&id, &client).await,
                 Err(ev) => {
@@ -454,16 +452,14 @@ impl Downloads {
                     return;
                 }
             }
-            if !tokio::task::block_in_place(|| self.start_kept_copy(&id)) {
+            if !crate::file_io(|| self.start_kept_copy(&id)) {
                 self.dispatch(&id, Event::ValidatorChanged);
                 return;
             }
             // Several connections when the file allows it (and the download has not fallen back). A fallback comes
             // back here with the sidecar already cut down to the contiguous prefix, so the single connection resumes
             // from it.
-            let Parts::Split { segs, fresh } =
-                tokio::task::block_in_place(|| self.choose_parts(&id))
-            else {
+            let Parts::Split { segs, fresh } = crate::file_io(|| self.choose_parts(&id)) else {
                 break;
             };
             let host = self.update(&id, |r, _| host_of(&r.url)).unwrap_or_default();
@@ -505,7 +501,7 @@ impl Downloads {
                 }
             }
         }
-        let (file, mut held) = match tokio::task::block_in_place(|| self.prepare_part(&id)) {
+        let (file, mut held) = match crate::file_io(|| self.prepare_part(&id)) {
             Ok(x) => x,
             Err(ev) => {
                 self.dispatch(&id, ev);
@@ -728,7 +724,7 @@ impl Downloads {
                     let size = learned.or(total);
                     if let Some(sz) = size.filter(|_| !restart) {
                         // A FAT32 card can never hold a file over 4 GB: say so now, not when the write stops there.
-                        if too_big_for_card(sz, tokio::task::block_in_place(|| card_fat(&folder))) {
+                        if too_big_for_card(sz, crate::file_io(|| card_fat(&folder))) {
                             // Nothing was written yet: the empty part file and its sidecar go, so nothing is left on
                             // the card (Remove that keeps files would keep them for good).
                             if offset == 0 && file.metadata().map(|m| m.len() == 0).unwrap_or(false)
@@ -739,14 +735,14 @@ impl Downloads {
                             return;
                         }
                         // The size is known now: stop before allocating more than the storage can hold.
-                        let free = tokio::task::block_in_place(|| free_space(&folder));
+                        let free = crate::file_io(|| free_space(&folder));
                         if !fits(Some(sz), offset, free) {
                             self.dispatch(&id, Event::Enospc);
                             return;
                         }
                         // Pre-allocate once for a fresh file. On a card it is only emptied: sizing it there writes
                         // zeros over the whole file first (`on_removable_card`).
-                        let alloc = tokio::task::block_in_place(|| {
+                        let alloc = crate::file_io(|| {
                             if file.metadata().map(|m| m.len()).unwrap_or(0) != sz && offset == 0 {
                                 file.set_len(if on_removable_card(&folder) { 0 } else { sz })
                             } else {
@@ -1427,7 +1423,7 @@ impl Downloads {
         // Live::turn serializes file access. Recheck ownership for each buffered write,
         // including a flush after the limiter or a slow sidecar operation.
         let mut write = |b: &[u8], off: u64| {
-            tokio::task::block_in_place(|| {
+            crate::file_io(|| {
                 if stopped() {
                     return Err(io::ErrorKind::Interrupted.into());
                 }
@@ -1499,7 +1495,7 @@ impl Downloads {
                     // A lengthless whole response can end cleanly before the known total.
                     // Checkpoint its replacement prefix before the retry sleeps.
                     if let Some(task) = owner.filter(|_| total.is_some_and(|size| pos < size)) {
-                        let saved = tokio::task::block_in_place(|| {
+                        let saved = crate::file_io(|| {
                             self.checkpoint_replacement(id, task, file, &mut side, &side_path, pos)
                         });
                         if let Err(event) = saved {
@@ -1580,7 +1576,7 @@ impl Downloads {
             }
             if let Some(held) = progress.restart_from.take() {
                 let task = tokio::task::id();
-                let reset = tokio::task::block_in_place(|| {
+                let reset = crate::file_io(|| {
                     self.restart_whole(id, task, file, total, chunk.len() as u64)
                 });
                 if stopped() {
@@ -1641,7 +1637,7 @@ impl Downloads {
             // Unknown size: stop with Storage full when the free space drops below the reserve.
             if total.is_none() && last_space.elapsed() >= SIDECAR_FLUSH {
                 last_space = Instant::now();
-                let free = tokio::task::block_in_place(|| free_space(&folder));
+                let free = crate::file_io(|| free_space(&folder));
                 if !fits(None, 0, free) {
                     // Storage is full: try to keep the held bytes, but a failed write only loses them.
                     let _ = wb.flush(&mut write);
@@ -1869,7 +1865,7 @@ impl Downloads {
             return None;
         }
         let (ticket, ()) = self.side_ticket(id, |_| ())?;
-        tokio::task::block_in_place(|| match self.sync_bytes(id, || file.sync_data()) {
+        crate::file_io(|| match self.sync_bytes(id, || file.sync_data()) {
             Ok(Synced::OnStorage) => {
                 side.set_single_pos(pos);
                 self.save_side(id, ticket, side, path);
@@ -1936,8 +1932,7 @@ impl Downloads {
                 })
                 .flatten();
             let Some(total) = bare else { break };
-            if let Err(ev) = tokio::task::block_in_place(|| self.sync_bytes(id, || file.sync_all()))
-            {
+            if let Err(ev) = crate::file_io(|| self.sync_bytes(id, || file.sync_all())) {
                 self.sync_failed(id, ev);
                 return;
             }
@@ -2085,7 +2080,7 @@ impl Downloads {
     /// Every byte was already here. One that is still a part gets the same last look as after a transfer; the others had it
     /// before their finish began, and only the finish is left.
     async fn finish_whole(self: &Arc<Self>, id: &str, client: &Client) {
-        let opened = tokio::task::block_in_place(|| {
+        let opened = crate::file_io(|| {
             let r = self
                 .update(id, |r, _| r.clone())
                 .ok_or(Event::ValidatorChanged)?;
@@ -2115,7 +2110,7 @@ impl Downloads {
     /// waits in `Verifying` with `mux_needed = true` for Kotlin to copy out the audio track. When the last sync fails the
     /// file isn't finished: the older record stays, and the download stops with the storage's error.
     pub(super) fn finish(self: &Arc<Self>, id: &str, file: &File) {
-        let synced: Result<(), Event> = tokio::task::block_in_place(|| {
+        let synced: Result<(), Event> = crate::file_io(|| {
             // Android can close Maglev at any step from here on. The record then says that every byte is in, which it may
             // say only once they are on storage.
             if self.sync_bytes(id, || file.sync_all())? == Synced::NoSyncHere {

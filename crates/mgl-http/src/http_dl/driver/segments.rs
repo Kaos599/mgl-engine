@@ -1023,7 +1023,7 @@ impl Downloads {
         let side_path = sidecar_path(&folder, &name);
         let mut side = Sidecar::new(&url, &name, Some(total), validator).with_origin(origin);
         let zero = fresh.then(|| side.clone());
-        let file = match tokio::task::block_in_place(|| {
+        let file = match crate::file_io(|| {
             self.open_parts_file(id, &folder, &name, total, held_of(&segs), zero)
         }) {
             Ok(f) => f,
@@ -1839,7 +1839,7 @@ impl Downloads {
         let Some((ticket, ())) = self.side_ticket(id, |_| ()) else {
             return PartsEnd::Stop;
         };
-        let synced = tokio::task::block_in_place(|| {
+        let synced = crate::file_io(|| {
             let synced = self.sync_bytes(id, || shared.file.sync_data());
             // When the sync fails, or there is none here, only what the older record claims is known to be on storage. That
             // record is cut to its own prefix, not left split: the single connection that follows reads a split record as
@@ -1899,7 +1899,7 @@ impl Downloads {
         path: &Path,
     ) -> Option<Event> {
         let (ticket, ()) = self.side_ticket(id, |_| ())?;
-        tokio::task::block_in_place(|| {
+        crate::file_io(|| {
             // Snapshot first, then sync: a position only advances after its bytes are written, so every byte the
             // snapshot claims is on disk once sync_data succeeds. Syncing first could record bytes written after it.
             let segments = shared.snapshot();
@@ -2122,7 +2122,7 @@ impl Downloads {
             let mut wb = WriteBuf::new(pos);
             let mut write = |b: &[u8], off: u64| {
                 let own = shared.claim(idx, off, b.len());
-                tokio::task::block_in_place(|| write_all_at(&shared.file, &b[..own], off))
+                crate::file_io(|| write_all_at(&shared.file, &b[..own], off))
             };
             loop {
                 let chunk = match tokio::time::timeout(STALL_TICK, resp.chunk()).await {

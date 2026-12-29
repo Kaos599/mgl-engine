@@ -99,7 +99,7 @@ impl Downloads {
         )
     }
 
-    pub(crate) fn build_with_staging(
+    pub fn build_with_staging(
         handle: Handle,
         session: Option<Arc<Session>>,
         session_dir: &Path,
@@ -209,7 +209,7 @@ impl Downloads {
         }
     }
 
-    pub(crate) fn news_busy(&self) -> bool {
+    pub fn has_pending_work(&self) -> bool {
         self.inner.lock().records.values().any(|r| {
             matches!(
                 r.state,
@@ -222,7 +222,7 @@ impl Downloads {
         })
     }
 
-    pub(crate) fn news_book(&self) -> Result<Arc<crate::receipts::Outbox>, EngineError> {
+    pub fn delivery_receipts(&self) -> Result<Arc<crate::receipts::Outbox>, EngineError> {
         let dirty = self.inner.lock().news_dirty;
         if dirty && !self.save() {
             return Err(crate::receipts::unavailable());
@@ -239,7 +239,7 @@ impl Downloads {
             .clone())
     }
 
-    pub(crate) fn news_update(
+    pub fn acknowledge_delivery(
         &self,
         delivered: Option<&str>,
         keys: &[String],

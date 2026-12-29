@@ -92,7 +92,7 @@ const WHOLE_FILE_NOTICE: &str = "Server sent the whole file again; starting over
 const NO_RESUME_NOTICE: &str = "This server can't resume. Starting over.";
 /// Governance tag Kotlin sends while the phone has no validated network. It pauses URL downloads only.
 const OFFLINE_TAG: &str = "offline";
-/// The text `attempt.error` carries out of the redirect policy; `is_local_redirect` looks for it.
+/// The text `attempt.error` carries out of the redirect policy; returned to the caller if a hop is refused.
 const LOCAL_REDIRECT_MSG: &str = "redirect to a device on the local network";
 const BLOCKED_MSG: &str = "Blocked by your Wi-Fi-only or VPN setting.";
 const AUTH_AGAIN_COPY: &str = "Sign in again: paste the link again.";
@@ -543,6 +543,7 @@ fn gov_event(state: State, blocked: &[String]) -> Option<(Event, String)> {
 }
 
 /// True when the error, or anything it wraps, says the redirect policy refused a local address.
+#[cfg(all(test, unix))]
 fn chain_contains(e: &(dyn std::error::Error + 'static), needle: &str) -> bool {
     let mut cur: Option<&(dyn std::error::Error + 'static)> = Some(e);
     while let Some(x) = cur {
@@ -552,10 +553,6 @@ fn chain_contains(e: &(dyn std::error::Error + 'static), needle: &str) -> bool {
         cur = x.source();
     }
     false
-}
-
-fn is_local_redirect(e: &reqwest::Error) -> bool {
-    chain_contains(e, LOCAL_REDIRECT_MSG)
 }
 
 /// The event for a request that failed because of the local-network rules.
@@ -673,7 +670,7 @@ pub struct TargetSpaces {
 
 /// A writer owes the remaining bytes locally and the entire selection on a measured copy volume.
 #[derive(Clone)]
-pub(crate) struct Writer {
+pub struct Writer {
     /// A fixed copy destination for a confirmed link, reopened selection or finished copy. Empty means the drive is unknown.
     pub pending_drive: Option<String>,
     pub folder: PathBuf,
@@ -1820,8 +1817,7 @@ async fn slices_equal(
             (Some(_), Some(_)) => return Ok(false),
             _ => return Err(SliceErr::Wrong),
         }
-        let local =
-            tokio::task::block_in_place(|| read_local(part, off, len)).map_err(SliceErr::Local)?;
+        let local = crate::file_io(|| read_local(part, off, len)).map_err(SliceErr::Local)?;
         if local != remote {
             return Ok(false);
         }
@@ -2383,7 +2379,7 @@ pub struct Downloads {
 }
 
 impl Downloads {
-    pub(super) fn finalize_pending_sort(
+    fn finalize_pending_sort(
         &self,
         id: &str,
         probed_name: &str,
@@ -2417,7 +2413,7 @@ impl Downloads {
         );
         if type_folder.is_some() || sub.is_some() {
             let tf = type_folder.unwrap_or_default();
-            let (dir, sorted_into, sort_fallback) = tokio::task::block_in_place(|| {
+            let (dir, sorted_into, sort_fallback) = crate::file_io(|| {
                 crate::relocate::resolve_type_subfolder_in(Path::new(&base), &tf, sub.as_deref())
             })
             .map_err(|_| ProbeFail::Enospc)?;

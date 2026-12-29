@@ -56,6 +56,10 @@ pub struct DashRep {
 }
 
 #[derive(Debug, Clone, PartialEq)]
+#[cfg_attr(
+    not(any(test, feature = "dash")),
+    allow(dead_code, reason = "Only MPD parsing constructs these variants")
+)]
 enum SegSource {
     Template(Tpl),
     List {

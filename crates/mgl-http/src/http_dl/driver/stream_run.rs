@@ -1219,7 +1219,7 @@ impl Downloads {
     ) -> Option<Result<io::Result<()>, Event>> {
         let (ticket, origin) =
             self.side_ticket(c.id, |r| r.video.as_ref().and_then(|v| v.sidecar_origin()))?;
-        tokio::task::block_in_place(|| {
+        crate::file_io(|| {
             let mut on_storage = true;
             // Audio and video advance separately. Keep the full resume record,
             // but skip the barrier for a track unchanged since its last sync.
@@ -1602,7 +1602,7 @@ impl Downloads {
             return;
         }
         self.update(&id, |r, _| r.adopted = false);
-        let free = tokio::task::block_in_place(|| free_space(&folder));
+        let free = crate::file_io(|| free_space(&folder));
         if !fits(est, held0, free) {
             self.dispatch(&id, Event::Enospc);
             return;
@@ -1729,7 +1729,7 @@ impl Downloads {
         }
 
         // Every segment of every track is written. The stream is whole only once all of it is on storage.
-        let synced = tokio::task::block_in_place(|| {
+        let synced = crate::file_io(|| {
             runs.iter()
                 .try_for_each(|r| self.sync_bytes(&id, || r.file.sync_all()).map(|_| ()))
         });
@@ -1934,7 +1934,7 @@ impl Downloads {
                 .await
             {
                 Streamed::Done(pos) => {
-                    let _ = tokio::task::block_in_place(|| file.set_len(pos));
+                    let _ = crate::file_io(|| file.set_len(pos));
                     runs[ti].bytes = pos;
                     runs[ti].last_len = pos;
                     runs[ti].done = 1;
@@ -2258,9 +2258,7 @@ impl Downloads {
                             Err(end) => return end,
                         },
                     };
-                    match tokio::task::block_in_place(|| {
-                        fetch::decrypt_aes128_cbc(&key, &k.iv, bytes)
-                    }) {
+                    match crate::file_io(|| fetch::decrypt_aes128_cbc(&key, &k.iv, bytes)) {
                         Ok(d) => d,
                         Err(_) => {
                             return TrackEnd::Fatal(Event::StreamRefused(
@@ -2296,7 +2294,7 @@ impl Downloads {
             }
             let pos = runs[ti].bytes;
             runs[ti].needs_sync = true;
-            if let Err(e) = tokio::task::block_in_place(|| write_all_at(&file, slice, pos)) {
+            if let Err(e) = crate::file_io(|| write_all_at(&file, slice, pos)) {
                 let n = self.update(c.id, |_, l| l.attempts).unwrap_or(0);
                 self.flush_stream_side(c, runs);
                 let ev = io_event(&e, n);
@@ -2357,7 +2355,7 @@ impl Downloads {
             // The final size is unknown: stop when the free space drops below the reserve.
             if last_space.elapsed() >= SIDECAR_FLUSH {
                 last_space = Instant::now();
-                let free = tokio::task::block_in_place(|| free_space(c.folder));
+                let free = crate::file_io(|| free_space(c.folder));
                 if !fits(None, 0, free) {
                     return TrackEnd::Fatal(Event::Enospc);
                 }

@@ -11,7 +11,8 @@ mod moves;
 #[cfg(windows)]
 #[path = "windows.rs"]
 mod moves;
-mod receipts;
+/// Confirmation of file publication by the host.
+pub mod receipts;
 mod relocate;
 use mgl_policy::scheduler;
 pub mod sort;
@@ -66,3 +67,13 @@ impl Session {
 pub use http_dl::driver::task::{
     discard, download, download_with_session, Error, Progress, Request,
 };
+
+/// Maglev runs a multi-thread scheduler. A current-thread SDK host cannot
+/// hand its task to a spare worker. Use synchronous I/O there instead of
+/// panicking in Tokio's block_in_place. Prefer multi-thread for slow disks.
+fn file_io<R>(operation: impl FnOnce() -> R) -> R {
+    match tokio::runtime::Handle::try_current().map(|h| h.runtime_flavor()) {
+        Ok(tokio::runtime::RuntimeFlavor::MultiThread) => tokio::task::block_in_place(operation),
+        _ => operation(),
+    }
+}

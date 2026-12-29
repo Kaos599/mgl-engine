@@ -25,6 +25,8 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --locked -p mgl-cli
+      - run: python3 scripts/reliability.py target/debug/mgl
+        if: matrix.os == 'ubuntu-latest'
       - run: cargo test --locked -p mgl-engine -p mgl-torrent -p mgl-streaming
       - run: cargo test --locked -p mgl-http --all-features
         if: runner.os == 'Linux'

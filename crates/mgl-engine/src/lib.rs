@@ -492,10 +492,12 @@ impl Engine {
     fn cleanup(&self, id: Id) -> Result<()> {
         let mut db = self.db.lock();
         let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
-        if tx.exists(
-            "SELECT 1 FROM jobs WHERE id=?1 AND active=0 AND state IN ('complete','cancelled')",
-            [id],
-        )? {
+        if tx
+            .prepare(
+                "SELECT 1 FROM jobs WHERE id=?1 AND active=0 AND state IN ('complete','cancelled')",
+            )?
+            .exists([id])?
+        {
             self.discard(&tx, id)?;
         }
         tx.commit()?;

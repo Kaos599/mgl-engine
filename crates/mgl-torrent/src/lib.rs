@@ -295,7 +295,12 @@ pub async fn download_with_handle(
             if state.finished && !options.seed {
                 return Ok(());
             }
-            tokio::time::sleep(Duration::from_millis(200)).await;
+            // Wake on the final piece instead of delaying publication by
+            // a full progress tick. A periodic snapshot still observes errors.
+            tokio::select! {
+                result=torrent.wait_until_completed(), if !options.seed => result?,
+                _=tokio::time::sleep(Duration::from_millis(200))=>(),
+            }
         }
     };
     let result = tokio::select! {biased; _=cancel.cancelled()=>Err(anyhow::anyhow!("cancelled")), result=run=>result};

@@ -41,7 +41,7 @@ impl Downloads {
     /// estimates. In staging mode that is the staging volume: Rust never sees the SAF target. Read off the async
     /// workers (`block_in_place`), since statvfs can wait on a slow card.
     pub(super) fn estimate_volume_total(&self) -> Option<u64> {
-        tokio::task::block_in_place(|| self.space_of(&self.default_dir)).map(|s| s.total)
+        crate::file_io(|| self.space_of(&self.default_dir)).map(|s| s.total)
     }
 
     /// Resume admission for one download (`rules::resume_room`): what it still has to write, plus what the transfers
@@ -121,7 +121,7 @@ impl Downloads {
     }
 
     /// Lets the resume admission of a link download count the torrents that will write soon (the engine sets it once).
-    pub(crate) fn set_torrent_writers(&self, f: Box<dyn Fn() -> Vec<Writer> + Send + Sync>) {
+    pub fn set_torrent_writers(&self, f: Box<dyn Fn() -> Vec<Writer> + Send + Sync>) {
         let _ = self.torrent_writers.set(f);
     }
 
@@ -206,7 +206,7 @@ impl Downloads {
         }
     }
 
-    pub(crate) fn staged_folder(&self, folder: &Path) -> bool {
+    pub fn staged_folder(&self, folder: &Path) -> bool {
         Self::picked_root(folder).is_some()
             || self
                 .targets
@@ -217,7 +217,7 @@ impl Downloads {
     }
 
     /// The receipt pins both the destination and its measurement across Settings changes.
-    pub(crate) fn reopened_target(&self, id: &str, folder: &Path) -> Option<(String, i64)> {
+    pub fn reopened_target(&self, id: &str, folder: &Path) -> Option<(String, i64)> {
         let targets = self.targets.lock();
         let key = format!("{id}|{}", folder.display());
         let drive = targets.reopened.get(&key)?;
@@ -536,7 +536,7 @@ impl Downloads {
     }
 
     /// Recover a child still in the link store when the process died before the job saved its receipt.
-    pub(crate) fn debrid_children(&self, job_id: &str) -> Vec<crate::Child> {
+    pub fn debrid_children(&self, job_id: &str) -> Vec<crate::Child> {
         Self::debrid_records(&self.inner.lock(), job_id)
             .map(|rec| crate::Child {
                 file_key: rec.file_key.clone().unwrap_or_default(),
@@ -546,7 +546,7 @@ impl Downloads {
             .collect()
     }
 
-    pub(crate) fn debrid_child_instances(&self, job_id: &str) -> BTreeMap<String, Option<String>> {
+    pub fn debrid_child_instances(&self, job_id: &str) -> BTreeMap<String, Option<String>> {
         Self::debrid_records(&self.inner.lock(), job_id)
             .map(|rec| (rec.id.clone(), rec.transfer_instance.clone()))
             .collect()

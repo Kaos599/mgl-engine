@@ -865,7 +865,7 @@ impl Downloads {
         self.cancel_unfinished_as(id, None)
     }
 
-    pub(crate) fn cancel_debrid_child(
+    pub fn cancel_debrid_child(
         self: &Arc<Self>,
         job_id: &str,
         id: &str,

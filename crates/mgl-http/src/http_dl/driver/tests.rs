@@ -4317,7 +4317,7 @@ fn kept_name_publication_preserves_an_unsaved_completion_receipt() {
     assert!(d.start_kept_copy("dl_keep"));
     // Reopen without a normal save so only the kept-name publication can supply the receipt.
     let restored = manager(&rt, &dir, &["wifi_only"]);
-    assert_eq!(restored.news_book().unwrap().pending, expected);
+    assert_eq!(restored.delivery_receipts().unwrap().pending, expected);
     assert_ne!(restored.inner.lock().records["dl_keep"].name, "kept.bin");
     assert_eq!(std::fs::read(dir.join("kept.bin")).unwrap(), b"original");
     let _ = std::fs::remove_dir_all(&dir);
@@ -4348,7 +4348,7 @@ fn duplicate_install_preserves_an_unsaved_completion_receipt() {
     drop(d);
 
     let restored = manager(&rt, &dir, &["wifi_only"]);
-    assert_eq!(restored.news_book().unwrap().pending, expected);
+    assert_eq!(restored.delivery_receipts().unwrap().pending, expected);
     let inner = restored.inner.lock();
     assert!(!inner.records.contains_key("dl_old"));
     assert!(inner
@@ -4381,15 +4381,18 @@ fn news_requires_final_rename_and_survives_removal_and_replay() {
         }
         d.dispatch(&id, Event::HashOk);
         d.remove(&id, false).unwrap();
-        assert_eq!(d.news_book().unwrap().pending.len(), usize::from(ok));
+        assert_eq!(
+            d.delivery_receipts().unwrap().pending.len(),
+            usize::from(ok)
+        );
     }
     let d = manager(&rt, &dir, &["wifi_only"]);
-    let book = d.news_book().unwrap();
+    let book = d.delivery_receipts().unwrap();
     assert_eq!(book.pending.len(), 1);
     assert!(book.live.is_empty());
-    d.news_update(None, &book.pending).unwrap();
+    d.acknowledge_delivery(None, &book.pending).unwrap();
     let d = manager(&rt, &dir, &["wifi_only"]);
-    assert!(d.news_book().unwrap().pending.is_empty());
+    assert!(d.delivery_receipts().unwrap().pending.is_empty());
     std::fs::remove_dir_all(dir).unwrap();
 }
 
@@ -4446,24 +4449,24 @@ fn news_rollout_baselines_existing_files_and_holds_staged_delivery_across_restar
         tags(&["wifi_only"]),
         crate::receipts::Staging::Root(root.clone()),
     );
-    assert!(d.news_book().unwrap().pending.is_empty());
-    let legacy = d.news_book().unwrap();
+    assert!(d.delivery_receipts().unwrap().pending.is_empty());
+    let legacy = d.delivery_receipts().unwrap();
     assert_eq!(legacy.settled, vec!["dl_old"]);
-    assert!(Arc::ptr_eq(&legacy, &d.news_book().unwrap()));
+    assert!(Arc::ptr_eq(&legacy, &d.delivery_receipts().unwrap()));
     d.update("dl_wait", |r, _| r.state = State::Verifying);
     std::fs::write(part_path(&folder, "new.bin"), b"12345").unwrap();
     d.dispatch("dl_wait", Event::HashOk);
-    let b = d.news_book().unwrap();
+    let b = d.delivery_receipts().unwrap();
     assert!(!Arc::ptr_eq(&legacy, &b));
     let key = b.key("dl_wait").unwrap();
     assert!(b.pending.is_empty());
     d.update("dl_direct", |r, _| r.state = State::Verifying);
     std::fs::write(part_path(&direct, "direct.bin"), b"12345").unwrap();
     d.dispatch("dl_direct", Event::HashOk);
-    let ready = d.news_book().unwrap();
+    let ready = d.delivery_receipts().unwrap();
     assert_eq!(ready.pending.len(), 1);
     assert_ne!(ready.pending[0], key);
-    d.news_update(None, &ready.pending).unwrap();
+    d.acknowledge_delivery(None, &ready.pending).unwrap();
     drop(d);
     let d = Downloads::build_with_staging(
         rt.handle().clone(),
@@ -4478,16 +4481,16 @@ fn news_rollout_baselines_existing_files_and_holds_staged_delivery_across_restar
     let prior = dir.join("prior");
     std::fs::rename(&store, &prior).unwrap();
     std::fs::create_dir(&store).unwrap();
-    assert!(d.news_update(Some(key), &[]).is_err());
-    assert!(d.news_book().is_err());
+    assert!(d.acknowledge_delivery(Some(key), &[]).is_err());
+    assert!(d.delivery_receipts().is_err());
     std::fs::remove_dir(&store).unwrap();
     std::fs::rename(&prior, &store).unwrap();
-    let retried = d.news_book().unwrap();
+    let retried = d.delivery_receipts().unwrap();
     assert_eq!(retried.settled, vec!["dl_direct", "dl_old", "dl_wait"]);
     assert_eq!(retried.pending, vec![key.to_owned()]);
-    d.news_update(Some(key), &[]).unwrap();
-    d.news_update(Some(key), &[]).unwrap();
-    let result = d.news_book().unwrap();
+    d.acknowledge_delivery(Some(key), &[]).unwrap();
+    d.acknowledge_delivery(Some(key), &[]).unwrap();
+    let result = d.delivery_receipts().unwrap();
     assert_eq!(result.pending, vec![key.to_owned()]);
     assert!(result.live.is_empty());
     std::fs::remove_dir_all(dir).unwrap();
@@ -4517,12 +4520,12 @@ fn news_unknown_root_is_reclassified_on_http_restore() {
     d.update("dl_unknown", |r, _| r.state = State::Verifying);
     std::fs::write(part_path(&folder, "new.bin"), b"12345").unwrap();
     d.dispatch("dl_unknown", Event::HashOk);
-    let b = d.news_book().unwrap();
+    let b = d.delivery_receipts().unwrap();
     let key = b.key("dl_unknown").unwrap().to_owned();
     assert!(b.pending.is_empty());
     drop(d);
     let d = open(crate::receipts::Staging::Root(dir.join("actual")));
-    let ready = d.news_book().unwrap();
+    let ready = d.delivery_receipts().unwrap();
     assert_eq!(ready.pending, vec![key]);
     assert!(ready.live.is_empty());
     assert!(ready.key("dl_unknown").is_none());

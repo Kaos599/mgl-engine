@@ -49,7 +49,7 @@ impl Downloads {
     }
 
     /// Applies holds without releasing paused downloads or pumping the queue.
-    pub(crate) fn enforce_blocks(self: &Arc<Self>, blocked: &[String]) {
+    pub fn enforce_blocks(self: &Arc<Self>, blocked: &[String]) {
         let tags = download_tags(blocked);
         let has_holds = !tags.is_empty();
         *self.blocked.lock() = tags;

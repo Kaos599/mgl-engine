@@ -213,3 +213,46 @@ async fn refuses_unowned_files_and_invalid_cache() -> Result<()> {
     seed.session.stop().await;
     Ok(())
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn stream_before_completion_and_lose_seed() -> Result<()> {
+    use tokio::io::AsyncReadExt;
+    let seed = Seed::new().await?;
+    let dest = seed.dir.path().join("stream");
+    let cancel = CancellationToken::new();
+    let opts = Options {
+        download_bps: 65536,
+        ..seed.settings()
+    };
+    let (send, receive) = tokio::sync::oneshot::channel();
+    let transfer = mgl_torrent::download_with_handle(
+        &seed.torrent,
+        &dest,
+        &opts,
+        |_| {},
+        cancel.clone(),
+        |handle| {
+            let _ = send.send(handle);
+        },
+    );
+    let read = async {
+        let torrent = receive.await?;
+        let mut reader = torrent.clone().stream(0).await?;
+        let mut chunk = [0u8; 16384];
+        reader.read_exact(&mut chunk).await?;
+        assert_eq!(chunk[..], seed.data[..chunk.len()]);
+        drop(reader);
+        seed.session.stop().await;
+        assert!(!torrent.stats().finished);
+        cancel.cancel();
+        anyhow::Ok(())
+    };
+    let (result, read) = timeout(Duration::from_secs(25), async {
+        tokio::join!(transfer, read)
+    })
+    .await?;
+    read?;
+    assert!(result.is_err());
+    assert!(verify(&seed.torrent, &dest, &opts).await.is_err());
+    Ok(())
+}

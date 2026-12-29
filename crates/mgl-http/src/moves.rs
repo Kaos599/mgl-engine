@@ -80,6 +80,7 @@ fn move_no_replace(
 
 /// Puts `from` at `to`, where a move that was stopped left the empty file it had reserved the name with. Anything with bytes
 /// in it stays. The look comes right before the rename.
+#[cfg(test)]
 pub(crate) fn rename_over_reserved(from: &Path, to: &Path) -> io::Result<()> {
     if !is_reserved(to) {
         return Err(io::Error::from(io::ErrorKind::AlreadyExists));

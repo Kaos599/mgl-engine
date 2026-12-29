@@ -394,8 +394,8 @@ pub async fn download_with_session(
             _=d.transitioned.notified()=>{},
             _=interval.tick()=>{}
         }
-        let (state, error, p, name) = d
-            .update(&id, |r, _| {
+        let (state, error, p, name, exited) = d
+            .update(&id, |r, live| {
                 (
                     r.state,
                     r.error.clone(),
@@ -404,10 +404,14 @@ pub async fn download_with_session(
                         total: r.size,
                     },
                     r.name.clone(),
+                    live.task.as_ref().is_some_and(JoinHandle::is_finished),
                 )
             })
             .ok_or(Error::InvalidState)?;
         progress(p);
+        if exited && matches!(state, State::Downloading | State::Resolving) {
+            return Err(Error::InvalidState);
+        }
         match state {
             State::Resolving | State::Downloading | State::Verifying | State::Queued => continue,
             State::Finished if name == NAME => break p.total.unwrap_or(p.downloaded),
