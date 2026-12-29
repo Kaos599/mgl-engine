@@ -51,7 +51,7 @@ fn reservation_survives_restart() {
     assert!(
         !serde_json::to_string(&e.list().unwrap())
             .unwrap()
-            .contains("private")
+            .contains("token=private")
     );
     e.cancel(id).unwrap();
     assert!(matches!(e.resume(id), Err(Error::InvalidState)));

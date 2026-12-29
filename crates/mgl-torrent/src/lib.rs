@@ -113,6 +113,16 @@ fn settings(src: &source::Source, opts: &Options) -> Result<AddTorrentOptions> {
     })
 }
 
+// Discovery reads trackers from the URI only. Reconstruct it using the
+// already validated hash and the trackers allowed by the privacy policy.
+fn discovery_uri(m: &source::MagnetInfo, opts: &AddTorrentOptions) -> Result<String> {
+    let mut magnet = url::Url::parse(&format!("magnet:?xt=urn:btih:{}", m.info_hash))?;
+    for tracker in m.trackers.iter().chain(opts.trackers.iter().flatten()) {
+        magnet.query_pairs_mut().append_pair("tr", tracker);
+    }
+    Ok(magnet.to_string())
+}
+
 async fn resolve(
     session: &Arc<Session>,
     src: &source::Source,
@@ -140,12 +150,7 @@ async fn resolve(
                     return Ok(bytes);
                 }
             }
-            // Reconstruct from validated fields so discovery and validation
-            // cannot choose different hashes from an ambiguous query.
-            let mut magnet = url::Url::parse(&format!("magnet:?xt=urn:btih:{}", m.info_hash))?;
-            for tracker in &m.trackers {
-                magnet.query_pairs_mut().append_pair("tr", tracker);
-            }
+            let magnet = discovery_uri(m, opts)?;
             let lookup = AddTorrentOptions {
                 list_only: true,
                 private_discovery: opts.private_discovery,
@@ -154,7 +159,7 @@ async fn resolve(
             };
             let result = timeout(
                 Duration::from_secs(120),
-                session.add_torrent(AddTorrent::from_url(magnet.to_string()), Some(lookup)),
+                session.add_torrent(AddTorrent::from_url(magnet), Some(lookup)),
             )
             .await
             .context("magnet metadata timeout")??;
@@ -371,6 +376,28 @@ mod tests {
                 && opts.trackers.is_none()
                 && opts.disable_web_seeds
         );
+    }
+
+    #[test]
+    fn supplemental_trackers_are_available_to_public_metadata_lookup() -> Result<()> {
+        let src = parse("1111111111111111111111111111111111111111")?;
+        let source::Source::Magnet(m) = &src else {
+            panic!()
+        };
+        for private in [false, true] {
+            let opts = settings(
+                &src,
+                &Options {
+                    disable_dht: true,
+                    private,
+                    trackers: vec!["https://supplement.example/a".into()],
+                    ..Default::default()
+                },
+            )?;
+            let uri = discovery_uri(m, &opts)?;
+            assert_eq!(uri.contains("supplement.example"), !private);
+        }
+        Ok(())
     }
 
     #[test]

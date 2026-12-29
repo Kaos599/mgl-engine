@@ -13,6 +13,13 @@ use tokio::{
 use tokio_util::sync::CancellationToken;
 
 async fn server(n: usize) -> (String, Arc<Mutex<Vec<String>>>) {
+    changing_server(n, Arc::new(std::sync::atomic::AtomicU8::new(15))).await
+}
+
+async fn changing_server(
+    n: usize,
+    fill: Arc<std::sync::atomic::AtomicU8>,
+) -> (String, Arc<Mutex<Vec<String>>>) {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}/file", listener.local_addr().unwrap());
     let requests = Arc::new(Mutex::new(Vec::new()));
@@ -20,6 +27,7 @@ async fn server(n: usize) -> (String, Arc<Mutex<Vec<String>>>) {
     tokio::spawn(async move {
         while let Ok((mut s, _)) = listener.accept().await {
             let record = record.clone();
+            let fill = fill.load(std::sync::atomic::Ordering::SeqCst);
             tokio::spawn(async move {
                 let mut buf = [0u8; 8192];
                 let mut end = 0;
@@ -51,7 +59,7 @@ async fn server(n: usize) -> (String, Arc<Mutex<Vec<String>>>) {
                 if s.write_all(reply.as_bytes()).await.is_err() {
                     return;
                 }
-                let _ = s.write_all(&vec![15; count]).await;
+                let _ = s.write_all(&vec![fill; count]).await;
             });
         }
     });
@@ -127,6 +135,13 @@ async fn cancelled_partial_reopens_and_uses_range() {
     assert!(!r.output.exists());
     r.limit_bps = 0;
     requests.lock().unwrap().clear();
+    // Another queue can target the same output without owning this part.
+    let other = Request {
+        state_dir: Some(dir.path().join("other")),
+        ..r.clone()
+    };
+    std::fs::create_dir(other.state_dir.as_ref().unwrap()).unwrap();
+    discard(&other).unwrap();
     tokio::time::timeout(
         Duration::from_secs(15),
         download(r.clone(), CancellationToken::new(), |_| {}),
@@ -144,12 +159,14 @@ async fn cancelled_partial_reopens_and_uses_range() {
 
 #[tokio::test]
 async fn failed_digest_never_published() {
-    let (url, _) = server(8192).await;
+    let fill = Arc::new(std::sync::atomic::AtomicU8::new(15));
+    let (url, seen) = changing_server(8192, fill.clone()).await;
+    let correct = vec![31; 8192];
     let dir = tempfile::tempdir().unwrap();
     let r = Request {
         url,
         output: dir.path().join("bad"),
-        sha256: Some("00".repeat(32)),
+        sha256: Some(format!("{:x}", Sha256::digest(&correct))),
         ..Request::default()
     };
     let result = tokio::time::timeout(
@@ -160,8 +177,14 @@ async fn failed_digest_never_published() {
     .unwrap();
     assert!(matches!(result, Err(Error::Checksum)), "{result:?}");
     assert!(!r.output.exists());
-    discard(&r).unwrap();
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+    let before = seen.lock().unwrap().len();
+    fill.store(31, std::sync::atomic::Ordering::SeqCst);
+    download(r.clone(), CancellationToken::new(), |_| {})
+        .await
+        .unwrap();
+    assert!(seen.lock().unwrap().len() > before);
+    assert_eq!(std::fs::read(&r.output).unwrap(), correct);
 }
 
 #[tokio::test]
@@ -184,4 +207,87 @@ async fn invalid_header_and_stop_create_no_state() {
         Err(Error::Cancelled)
     ));
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+}
+
+#[tokio::test]
+async fn original_origin_credentials_never_follow_redirect_to_another_port() {
+    let (url, seen) = server(8192).await;
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let origin = format!("http://{}/redirect", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        while let Ok((mut s, _)) = listener.accept().await {
+            let mut buf = [0; 4096];
+            let mut end = 0;
+            while !buf[..end].ends_with(b"\r\n\r\n") {
+                let n = s.read(&mut buf[end..]).await.unwrap();
+                if n == 0 {
+                    return;
+                }
+                end += n;
+            }
+            let reply=format!("HTTP/1.1 302 Found\r\nLocation: {url}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            let _ = s.write_all(reply.as_bytes()).await;
+        }
+    });
+    let dir = tempfile::tempdir().unwrap();
+    let r = Request {
+        url: origin,
+        output: dir.path().join("redirect.bin"),
+        headers: [
+            ("Authorization".into(), "Bearer hidden".into()),
+            ("Cookie".into(), "session=hidden".into()),
+            ("X-Test-Private".into(), "hidden".into()),
+        ]
+        .into(),
+        ..Request::default()
+    };
+    tokio::time::timeout(
+        Duration::from_secs(30),
+        download(r, CancellationToken::new(), |_| {}),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    let seen = seen.lock().unwrap();
+    assert!(!seen.is_empty());
+    assert!(seen.iter().all(|s| !s.contains("hidden")));
+}
+
+#[tokio::test]
+async fn live_writer_rejects_competing_writer_and_corrupt_restore_stays_intact() {
+    let dir = tempfile::tempdir().unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let r = Request {
+        url: format!("http://{}/waiting", listener.local_addr().unwrap()),
+        output: dir.path().join("waiting"),
+        ..Request::default()
+    };
+    let stop = CancellationToken::new();
+    let t = tokio::spawn(download(r.clone(), stop.clone(), |_| {}));
+    let _incoming = tokio::time::timeout(Duration::from_secs(20), listener.accept())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(matches!(discard(&r), Err(Error::Busy)));
+    assert!(matches!(
+        download(r.clone(), CancellationToken::new(), |_| {}).await,
+        Err(Error::Busy)
+    ));
+    stop.cancel();
+    assert!(matches!(t.await.unwrap(), Err(Error::Cancelled)));
+    let store = std::fs::read_dir(dir.path())
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path()
+        .join("maglev-downloads.json");
+    assert!(store.is_file());
+    std::fs::write(&store, b"{bad").unwrap();
+    assert!(matches!(
+        download(r.clone(), CancellationToken::new(), |_| {}).await,
+        Err(Error::InvalidState)
+    ));
+    assert_eq!(std::fs::read(&store).unwrap(), b"{bad");
+    discard(&r).unwrap();
 }

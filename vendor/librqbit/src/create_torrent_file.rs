@@ -155,7 +155,9 @@ async fn create_torrent_raw<'a>(
         }
     }
 
-    if remaining_piece_length > 0 && length > 0 {
+    // MGL: an exact multiple has no trailing piece. A final empty file
+    // does not cancel a pending partial piece from its predecessor.
+    if remaining_piece_length < piece_length {
         piece_hashes.extend_from_slice(&piece_checksum.finish());
     }
     Ok(CreateTorrentRawResult {

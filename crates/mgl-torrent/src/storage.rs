@@ -90,13 +90,20 @@ pub fn inspect<'a>(
         info.info().pieces.as_ref().len() as u64 == u64::from(info.lengths().total_pieces()) * 20,
         "wrong number of piece hashes"
     );
-    if let Some(ids) = only {
+    let selected = only.map(|ids| ids.iter().copied().collect::<HashSet<_>>());
+    if let Some(ids) = &selected {
         let count = info.iter_file_details().count();
         ensure!(
             !ids.is_empty() && ids.iter().all(|id| *id < count),
             "invalid torrent file selection"
         );
     }
+    ensure!(
+        info.iter_file_details().enumerate().any(
+            |(i, f)| !f.attrs().padding && selected.as_ref().is_none_or(|ids| ids.contains(&i))
+        ),
+        "no payload files selected"
+    );
     let mut seen = HashSet::new();
     for file in info.iter_file_details().filter(|f| !f.attrs().padding) {
         let relative = file.filename.to_pathbuf();
@@ -220,6 +227,36 @@ mod tests {
         fs::write(&record, &bytes)?;
         assert!(load(&record, "source").await.is_err());
         assert!(save(root, "source", b"other").is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn a_padding_only_selection_cannot_verify() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let bytes=b"d4:infod5:filesld6:lengthi1e4:pathl1:aeed4:attr1:p6:lengthi1e4:pathl1:beee4:name4:docs12:piece lengthi16384e6:pieces20:aaaaaaaaaaaaaaaaaaaaee";
+        inspect(dir.path(), bytes, Some(&[0]), false)?;
+        assert!(verify(dir.path(), bytes, Some(&[1])).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn selective_verification_reads_only_needed_boundary_bytes() -> Result<()> {
+        let directory = tempfile::tempdir()?;
+        let root = directory.path();
+        let mut bytes=b"d4:infod5:filesld6:lengthi10000e4:pathl1:aeed6:lengthi10000e4:pathl1:beee4:name4:docs12:piece lengthi16384e6:pieces40:".to_vec();
+        let data: Vec<u8> = (0..20000).map(|i| (i % 251) as u8).collect();
+        for piece in data.chunks(16384) {
+            let mut hash = sha1w::Sha1::new();
+            hash.update(piece);
+            bytes.extend_from_slice(&hash.finish());
+        }
+        bytes.extend_from_slice(b"ee");
+        fs::write(root.join("a"), &data[..10000])?;
+        fs::write(root.join("b"), &data[10000..16384])?;
+        verify(root, &bytes, Some(&[0]))?;
+        assert!(verify(root, &bytes, None).is_err());
+        fs::write(root.join("b"), &data[10000..16383])?;
+        assert!(verify(root, &bytes, Some(&[0])).is_err());
         Ok(())
     }
 

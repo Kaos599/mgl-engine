@@ -120,6 +120,18 @@ impl Job {
         let mut digest = Sha256::new();
         digest.update(output.as_os_str().as_encoded_bytes());
         digest.update([0]);
+        // The destination may be reused across independent persistent queues.
+        // Their stage ownership, cancellation and receipts must stay separate.
+        if let Some(root) = &r.state_dir {
+            if !create && !root.try_exists()? {
+                return Ok(None);
+            }
+            if create {
+                std::fs::create_dir_all(root)?;
+            }
+            digest.update(root.canonicalize()?.as_os_str().as_encoded_bytes());
+        }
+        digest.update([0]);
         digest.update(r.url.as_bytes());
         // Authenticated representations from two users must never share a part.
         for (name, value) in &r.headers {
@@ -322,6 +334,9 @@ pub async fn download_with_session(
     {
         return Err(Error::Invalid);
     }
+    if request.output.try_exists()? && request.state_dir.is_none() {
+        return Err(Error::Exists);
+    }
     let job = Job::open(&request, true)?.ok_or(Error::InvalidState)?;
     let receipt = job.store.join(RECEIPT);
     if job.output.try_exists()? {
@@ -348,7 +363,7 @@ pub async fn download_with_session(
         request.proxy.clone(),
         Vec::new(),
     ));
-    let d = &running.0;
+    let d = Arc::clone(&running.0);
     let _ = d.scoped_headers.set(Arc::new((url.clone(), headers)));
     let previous = d.inner.lock().records.keys().next().cloned();
     let id = if let Some(id) = previous {
@@ -390,7 +405,16 @@ pub async fn download_with_session(
     let len = loop {
         tokio::select! {
             biased;
-            _=stop.cancelled()=>return Err(Error::Cancelled),
+            _=stop.cancelled()=> {
+                // Shutdown aborts the driver. Wait out any in-progress synchronous
+                // write before another process may claim the same checkpoint.
+                let turn = d.update(&id, |_, live| live.turn.clone());
+                drop(running);
+                if let Some(turn) = turn {
+                    let _ended = turn.lock().await;
+                }
+                return Err(Error::Cancelled)
+            },
             _=d.transitioned.notified()=>{},
             _=interval.tick()=>{}
         }
@@ -427,7 +451,15 @@ pub async fn download_with_session(
     };
     drop(running);
     let from = job.dir.join(NAME);
-    let found = checked(&from, request.sha256.as_deref(), &stop).await?;
+    let found = match checked(&from, request.sha256.as_deref(), &stop).await {
+        Err(Error::Checksum) => {
+            // The driver has reached Finished inside the private directory.
+            // Retrying a failed hash must fetch again, not re-read this body.
+            job.cleanup()?;
+            return Err(Error::Checksum);
+        }
+        result => result?,
+    };
     if found.len != len {
         return Err(Error::InvalidState);
     }

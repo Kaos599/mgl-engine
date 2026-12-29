@@ -2,11 +2,21 @@
 //! client. Enqueue from any client, then drive [Engine::run] from one Tokio runtime.
 //! Control operations commit intent before returning. Wait for [Job::active] to
 //! become false before moving files. A lagged subscriber can reload [Engine::list].
+#[cfg(feature = "debrid")]
+pub use mgl_debrid as debrid;
+#[cfg(feature = "feeds")]
+pub use mgl_feeds as feeds;
 #[cfg(feature = "http")]
 pub use mgl_http as http;
+#[cfg(feature = "links")]
+pub use mgl_http::http_dl::share_link as links;
 #[cfg(any(feature = "media", feature = "subtitles"))]
 pub use mgl_media as media;
 pub use mgl_policy as policy;
+#[cfg(feature = "sniffer")]
+pub use mgl_sniffer as sniffer;
+#[cfg(feature = "streaming")]
+pub use mgl_streaming as streaming;
 #[cfg(feature = "torrent")]
 pub use mgl_torrent as torrent;
 use parking_lot::Mutex;

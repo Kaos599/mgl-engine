@@ -1,0 +1,13 @@
+[workspace]
+[package]
+name = "independent-client"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+mgl-engine = { path = "../../crates/mgl-engine" }
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+
+[profile.dev]
+debug = 0

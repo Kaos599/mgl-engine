@@ -256,3 +256,22 @@ async fn stream_before_completion_and_lose_seed() -> Result<()> {
     assert!(verify(&seed.torrent, &dest, &opts).await.is_err());
     Ok(())
 }
+
+#[tokio::test]
+async fn exact_piece_multiple_has_no_empty_tail_hash() -> Result<()> {
+    use mgl_torrent::librqbit::{create_torrent, spawn_utils::BlockingSpawner};
+    let dir = tempfile::tempdir()?;
+    let path = dir.path().join("exact.bin");
+    fs::write(&path, vec![4u8; 65536])?;
+    let torrent = create_torrent(
+        &path,
+        CreateTorrentOptions {
+            piece_length: Some(32768),
+            ..Default::default()
+        },
+        &BlockingSpawner::new(1),
+    )
+    .await?;
+    assert_eq!(torrent.as_info().info.data.pieces.as_ref().len(), 40);
+    Ok(())
+}
