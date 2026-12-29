@@ -1,0 +1,99 @@
+name: Desktop packages
+on:
+  pull_request:
+    branches: [dev]
+    paths: ['npm/**', 'crates/mgl-cli/**', '.github/workflows/desktop.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  native:
+    name: Package ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, name: linux-x64-musl, target: x86_64-unknown-linux-musl}
+          - {os: ubuntu-24.04-arm, name: linux-arm64-musl, target: aarch64-unknown-linux-musl}
+          - {os: macos-15, name: darwin-arm64, target: aarch64-apple-darwin}
+          - {os: macos-15-intel, name: darwin-x64, target: x86_64-apple-darwin}
+          - {os: windows-latest, name: win32-x64, target: x86_64-pc-windows-msvc}
+          - {os: windows-11-arm, name: win32-arm64, target: aarch64-pc-windows-msvc}
+    env:
+      TARGET: ${{ matrix.target }}
+      PACKAGE: ${{ matrix.name }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: desktop-${{ matrix.target }}
+          cache-on-failure: true
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y musl-tools
+      - if: runner.os == 'Windows'
+        run: echo 'RUSTFLAGS=-C target-feature=+crt-static' >> $env:GITHUB_ENV
+      - name: Build native executable
+        shell: bash
+        run: |
+          rustc -Vv
+          cargo build --locked --release --target "$TARGET" -p mgl-cli
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - uses: oven-sh/setup-bun@v2
+      - name: Stage and test both global installs
+        shell: bash
+        run: |
+          set -euo pipefail
+          exe=maglev
+          if [[ "$RUNNER_OS" == Windows ]]; then exe=maglev.exe; fi
+          bin="target/$TARGET/release/$exe"
+          "$bin" --version
+          "$bin" --json describe > target/contract.json
+          case "$RUNNER_OS" in
+            Linux)
+              readelf -ldW "$bin" > target/runtime.txt
+              if grep -E 'INTERP|NEEDED' target/runtime.txt; then exit 1; fi ;;
+            macOS)
+              otool -L "$bin" | tee target/runtime.txt
+              if tail -n +2 target/runtime.txt | grep -vE '^[[:space:]]+/(usr/lib/|System/Library/)'; then exit 1; fi ;;
+            Windows)
+              llvm-readobj --coff-imports "$bin" > target/runtime.txt
+              if grep -iE 'Name: (vcruntime|msvcp|libgcc|libwinpthread)' target/runtime.txt; then exit 1; fi ;;
+          esac
+          npm --version
+          bun --version
+          node npm/pack.mjs --binary "$PACKAGE=$bin"
+          node npm/verify.mjs npm/dist/*.tgz
+          mkdir target/verified
+          cp "$bin" target/runtime.txt target/contract.json npm/dist/*.tgz target/verified/
+      - name: Terminal flows
+        if: runner.os != 'Windows'
+        run: MGL_BIN="target/$TARGET/release/maglev" python3 scripts/terminal_test.py
+      - name: Windows console flow
+        if: runner.os == 'Windows'
+        run: |
+          npm install --prefix "$env:RUNNER_TEMP/pty" --ignore-scripts --no-audit --no-fund node-pty@1.1.0
+          $env:NODE_PATH = "$env:RUNNER_TEMP/pty/node_modules"
+          node npm/console.cjs "target/$env:TARGET/release/maglev.exe"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: maglev-${{ matrix.name }}
+          path: target/verified/
+          if-no-files-found: error
+          compression-level: 1

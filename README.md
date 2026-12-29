@@ -10,12 +10,12 @@ Search indexes, queue magnet links, resume interrupted downloads and verify file
 
 Use a verified binary for your platform. On Unix, make it executable with `chmod +x maglev` and run `./maglev`. Put it in a directory on your PATH to use `maglev` anywhere. The repository is in development. There is no published registry package or public binary release yet.
 
-If you have a [locally packed native tarball](npm/PACKAGING.md), install it using either command below. This example is for x86-64 GNU/Linux. Both package managers install the native command directly.
+If you have a [locally packed native tarball](npm/PACKAGING.md), install it using either command below. This example is for x86-64 Linux. Both package managers install the native command directly.
 
 ```sh
-npm install -g --ignore-scripts ./kaos599-maglev-linux-x64-gnu-0.1.0.tgz
+npm install -g --ignore-scripts ./kaos599-maglev-linux-x64-musl-0.1.0.tgz
 # or
-bun add -g --ignore-scripts ./kaos599-maglev-linux-x64-gnu-0.1.0.tgz
+bun add -g --ignore-scripts ./kaos599-maglev-linux-x64-musl-0.1.0.tgz
 ```
 
 Run **`maglev`** to open the terminal. Type a title or paste a URL, magnet or torrent path. Press Enter to review, Tab to see transfers, Shift+Tab for settings, or ? for help. The Media tab classifies URLs and MIME types locally. For automation, start with `maglev --json describe`.

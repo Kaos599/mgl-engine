@@ -7,16 +7,16 @@ Prowlarr through Torznab.
 
 ## Install with npm or Bun
 
-This package targets `x86_64-unknown-linux-gnu`. Use the tarball that matches
+This package targets `x86_64-unknown-linux-musl`. Use the tarball that matches
 your system. In the directory containing the verified download, choose one
 of these commands.
 
 ```sh
-npm install -g --ignore-scripts ./kaos599-maglev-linux-x64-gnu-0.1.0.tgz
+npm install -g --ignore-scripts ./kaos599-maglev-linux-x64-musl-0.1.0.tgz
 ```
 
 ```sh
-bun add -g --ignore-scripts ./kaos599-maglev-linux-x64-gnu-0.1.0.tgz
+bun add -g --ignore-scripts ./kaos599-maglev-linux-x64-musl-0.1.0.tgz
 ```
 
 Run **`maglev`** in an interactive terminal. The package contains the Rust
@@ -56,7 +56,7 @@ and read the [agent guide](https://github.com/Kaos599/mgl-engine/blob/dev/docs/a
 
 The installed package includes `LICENSE` (GPL-3.0-only), `NOTICE`,
 `THIRD_PARTY.txt`, the binary digest and Git revision in `BUILD.json` and
-the corresponding project source in `source.tar.gz`. The archive contains
+the corresponding project source in `source.tar.gz`. The companion `dependencies.tar` contains the target dependency sources and Rust notices. The project archive contains
 the Cargo lockfile, vendored changes, build configuration and packaging
 instructions. See the [project](https://github.com/Kaos599/mgl-engine)
 for the terminal guide, security policy and issue tracker.
