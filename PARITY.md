@@ -18,6 +18,6 @@ Baseline [de80a1d](https://github.com/Kaos599/Maglev/tree/de80a1dcf3865e2352f253
 | Feeds and media detection | Rust ports of RSS/Atom selection, episode dedupe, URL and response classifiers | Callers schedule polls, record seen items and supply observed responses |
 | Debrid | Five service clients, token APIs, state transitions and recorded-response tests | No account-backed certification, persistent poller or automatic queue handoff |
 | Media and subtitles | MP4 metadata, Ogg Opus, lyrics, SRT/WebVTT and sample layout | No platform codecs, LAME conversion, native muxing or caption service |
-| Consumers and applications | Rust workspace, fresh path and Git consumers, CLI and build matrices | C and Swift bindings investigated only. Android requires a new service adapter. UI, browser, AI, ads and news surfaces are excluded |
+| Consumers and applications | Rust workspace, fresh path and Git consumers, native desktop CI, API 34 x86-64 emulator and cross-builds | C and Swift bindings investigated only. Android requires a new service adapter. UI, browser, AI, ads and news surfaces are excluded |
 
 See [MIGRATION.md](MIGRATION.md) for file ownership, [the queue contract](docs/architecture/queue.md) for lifecycle details, [host integration](docs/architecture/platforms.md) for deployment requirements and [the report](REPORT.md) for measured results.

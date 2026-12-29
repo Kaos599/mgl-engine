@@ -17,7 +17,7 @@ Use [Maglev 1.8 final](https://github.com/Kaos599/Maglev/releases/tag/v1.8), com
 - [x] Replace the worker’s timer-dependent completion path with directly awaited task results in [#5](https://github.com/Kaos599/mgl-engine/pull/5). Keep sampling for external commands and intermediate progress.
 - [x] Reproduce file-size and descriptor exhaustion and correct HTTP checkpoint admission in [#6](https://github.com/Kaos599/mgl-engine/pull/6).
 - [x] Add optional ratio and active-time seeding limits with mixed-worker and late-stop regressions in [#8](https://github.com/Kaos599/mgl-engine/pull/8).
-- [x] Link all three Android targets, isolate the NDK adapter and cross-build Windows ARM64 and iOS in [#9](https://github.com/Kaos599/mgl-engine/pull/9).
+- [x] Link all three Android targets, run 25 tests and CLI recovery on an API 34 x86-64 emulator, isolate the NDK adapter and cross-build Windows ARM64 and iOS in [#9](https://github.com/Kaos599/mgl-engine/pull/9).
 - [x] Compare the protocol fork and standalone adapter separately, including offline restart in [#10](https://github.com/Kaos599/mgl-engine/pull/10).
 - [x] Test local proxy and TLS handling in [#11](https://github.com/Kaos599/mgl-engine/pull/11). Verify real Linux storage exhaustion and route changes in [#12](https://github.com/Kaos599/mgl-engine/pull/12).
 - [x] Exercise local tracker, PEX, DHT and web seed transfers and correct peer exchange in [#13](https://github.com/Kaos599/mgl-engine/pull/13).
