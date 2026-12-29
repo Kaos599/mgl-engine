@@ -35,6 +35,12 @@ def collect(stage, target):
               for p in lock["package"] if "checksum" in p}
     lines = ["Maglev CLI dependencies for " + target + " (including build tools and workspace feature overlap).",
              "See NOTICE for modifications and source locations.", run("rustc", "-Vv")]
+    if target.endswith("-msvc"):
+        lines.extend(["Windows build with the Microsoft Visual C++ runtime linked into the executable.",
+                      "Microsoft Corporation retains its rights to the compiler runtime.",
+                      "https://visualstudio.microsoft.com/license-terms/"])
+    elif target.endswith("-darwin"):
+        lines.append("macOS system frameworks and libraries are supplied by the OS.")
     rust = Path(run("rustc", "--print", "sysroot")) / "share/doc/rust"
     if not (rust / "licenses/Apache-2.0.txt").exists():
         raise RuntimeError("Missing Rust toolchain license files")

@@ -112,7 +112,7 @@ jobs:
       - name: Windows console flow
         if: runner.os == 'Windows'
         run: |
-          npm install --prefix "$env:RUNNER_TEMP/pty" --ignore-scripts --no-audit --no-fund node-pty@1.1.0
+          npm install --prefix "$env:RUNNER_TEMP/pty" --ignore-scripts --no-audit --no-fund node-pty@1.1.0 @xterm/headless@6.0.0
           $env:NODE_PATH = "$env:RUNNER_TEMP/pty/node_modules"
           node npm/console.cjs "target/$env:TARGET/release/maglev.exe"
       - uses: actions/upload-artifact@v6

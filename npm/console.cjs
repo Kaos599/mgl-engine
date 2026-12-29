@@ -1,5 +1,6 @@
 // Drive the Windows console through ConPTY with isolated state and no public queries.
 const { spawn } = require('node-pty');
+const { Terminal } = require('@xterm/headless');
 const { mkdtempSync } = require('node:fs');
 const { resolve, join } = require('node:path');
 const { tmpdir } = require('node:os');
@@ -11,23 +12,30 @@ const flow = [
   ['Search or browse', '\t'], ['No transfers', ','],
   ['Parallel downloads', 'q'],
 ];
-let output = '';
+// ConPTY repaints only changed cells. A cursor move can replace spaces or
+// even part of a word. Match the visible screen after each write completes.
+const screen = new Terminal({ cols: 96, rows: 28, allowProposedApi: true });
+function visible() {
+  const view = screen.buffer.active;
+  return Array.from({ length: screen.rows }, (_, row) =>
+    view.getLine(view.viewportY + row)?.translateToString(true)).join('\n');
+}
 const limit = setTimeout(() => {
-  console.error('Missing console prompt', flow[0], JSON.stringify(output.slice(-1000)));
+  console.error('Missing console prompt', flow[0], visible());
   terminal.kill();
   process.exitCode = 1;
 }, 60000);
 terminal.onData(data => {
-  output += data;
-  const text = output.replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, '');
-  if (flow.length && text.includes(flow[0][0])) {
-    const [prompt, key] = flow.shift();
-    console.log('Found', prompt);
-    output = '';
-    terminal.write(key);
-  }
+  screen.write(data, () => {
+    if (flow.length && visible().includes(flow[0][0])) {
+      const [prompt, key] = flow.shift();
+      console.log('Found', prompt);
+      terminal.write(key);
+    }
+  });
 });
 terminal.onExit(({exitCode}) => {
   clearTimeout(limit);
+  screen.dispose();
   if (flow.length || exitCode) process.exitCode = 1;
 });
