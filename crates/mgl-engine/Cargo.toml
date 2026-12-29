@@ -31,7 +31,7 @@ mgl-http = { path = "../mgl-http", optional = true }
 mgl-torrent = { path = "../mgl-torrent", optional = true }
 mgl-media = { path = "../mgl-media", optional = true, default-features = false }
 parking_lot = "0.12"
-rusqlite = { version = "0.37", features = ["bundled"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"

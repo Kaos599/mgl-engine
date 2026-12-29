@@ -209,6 +209,7 @@ default-features = false
 version = "9.1.0"
 
 [dependencies.librqbit-utp]
+path = "../librqbit-utp"
 version = "0.7"
 features = ["export-metrics"]
 

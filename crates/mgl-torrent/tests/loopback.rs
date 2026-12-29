@@ -2,7 +2,10 @@
 use anyhow::Result;
 use mgl_torrent::{
     CancellationToken, Options, download,
-    librqbit::{CreateTorrentOptions, ListenerOptions, Session, SessionOptions},
+    librqbit::{
+        AddTorrent, AddTorrentOptions, ConnectionOptions, CreateTorrentOptions, ListenerMode,
+        ListenerOptions, Session, SessionOptions,
+    },
     verify,
 };
 use std::{
@@ -37,29 +40,38 @@ struct Seed {
     data: Vec<u8>,
 }
 
+fn local_session(mode: ListenerMode) -> SessionOptions {
+    SessionOptions {
+        dht: None,
+        disable_trackers: true,
+        disable_local_service_discovery: true,
+        disable_web_seeds: true,
+        ipv4_only: true,
+        connect: Some(ConnectionOptions {
+            enable_tcp: mode.tcp_enabled(),
+            ..Default::default()
+        }),
+        listen: Some(ListenerOptions {
+            mode,
+            listen_addr: local(),
+            ipv4_only: true,
+            ..Default::default()
+        }),
+        ..Default::default()
+    }
+}
+
 impl Seed {
     async fn new() -> Result<Self> {
+        Self::with_mode(ListenerMode::TcpOnly).await
+    }
+
+    async fn with_mode(mode: ListenerMode) -> Result<Self> {
         let dir = tempfile::tempdir()?;
         let input = dir.path().join("payload.bin");
         let data: Vec<_> = (0..393_311).map(|x| (x % 251) as u8).collect();
         fs::write(&input, &data)?;
-        let session = Session::new_with_opts(
-            dir.path().to_owned(),
-            SessionOptions {
-                dht: None,
-                disable_trackers: true,
-                disable_local_service_discovery: true,
-                disable_web_seeds: true,
-                ipv4_only: true,
-                listen: Some(ListenerOptions {
-                    listen_addr: local(),
-                    ipv4_only: true,
-                    ..Default::default()
-                }),
-                ..Default::default()
-            },
-        )
-        .await?;
+        let session = Session::new_with_opts(dir.path().to_owned(), local_session(mode)).await?;
         let (created, torrent) = session
             .create_and_serve_torrent(
                 &input,
@@ -273,5 +285,31 @@ async fn exact_piece_multiple_has_no_empty_tail_hash() -> Result<()> {
     )
     .await?;
     assert_eq!(torrent.as_info().info.data.pieces.as_ref().len(), 40);
+    Ok(())
+}
+
+// Exercise the vendored uTP writer and its ring buffer without a TCP seed.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn utp_only_loopback_matches_payload() -> Result<()> {
+    let seed = Seed::with_mode(ListenerMode::UtpOnly).await?;
+    let dest = seed.dir.path().join("utp-receiver");
+    fs::create_dir(&dest)?;
+    let receiver =
+        Session::new_with_opts(dest.clone(), local_session(ListenerMode::UtpOnly)).await?;
+    let transfer = receiver
+        .add_torrent(
+            AddTorrent::from_bytes(fs::read(&seed.torrent)?),
+            Some(AddTorrentOptions {
+                initial_peers: Some(vec![seed.session.listen_addr().unwrap()]),
+                ..Default::default()
+            }),
+        )
+        .await?
+        .into_handle()
+        .unwrap();
+    timeout(Duration::from_secs(30), transfer.wait_until_completed()).await??;
+    assert_eq!(fs::read(dest.join("payload.bin"))?, seed.data);
+    receiver.stop().await;
+    seed.session.stop().await;
     Ok(())
 }

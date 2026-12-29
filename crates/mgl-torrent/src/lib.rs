@@ -214,7 +214,10 @@ pub async fn download_with_handle(
             }),
             disable_trackers: options.disable_trackers,
             disable_web_seeds: opts.disable_web_seeds,
-            web_seed_client: Some(web::public_https_client(None).map_err(anyhow::Error::msg)?),
+            web_seed_client: (!opts.disable_web_seeds)
+                .then(|| web::public_https_client(None))
+                .transpose()
+                .map_err(anyhow::Error::msg)?,
             web_seed_url_ok: Some(Arc::new(source::is_fetchable_https)),
             disable_local_service_discovery: true,
             ipv4_only: options.listen.is_some_and(|addr| addr.is_ipv4()),

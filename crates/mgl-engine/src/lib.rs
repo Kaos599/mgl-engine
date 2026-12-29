@@ -588,3 +588,37 @@ impl From<http::Error> for Error {
         }
     }
 }
+
+#[cfg(all(test, feature = "http"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn full_database_rolls_back_reservation_and_recovers() {
+        let root = tempfile::tempdir().unwrap();
+        let e = Engine::open(root.path().join("state")).unwrap();
+        let request = Request::Http(http::Request {
+            url: format!("https://example.invalid/{}", "x".repeat(128 * 1024)),
+            output: root.path().join("file"),
+            ..Default::default()
+        });
+        let pages: i64 =
+            e.db.lock()
+                .query_row("PRAGMA page_count", [], |r| r.get(0))
+                .unwrap();
+        e.db.lock()
+            .pragma_update_and_check(None, "max_page_count", pages, |r| r.get::<_, i64>(0))
+            .unwrap();
+        let err = e.enqueue(request.clone(), Schedule::default()).unwrap_err();
+        assert!(
+            matches!(err,Error::Database(rusqlite::Error::SqliteFailure(e,_))
+            if e.code==rusqlite::ErrorCode::DiskFull)
+        );
+        assert!(e.list().unwrap().is_empty());
+        e.db.lock()
+            .pragma_update_and_check(None, "max_page_count", pages + 512, |r| r.get::<_, i64>(0))
+            .unwrap();
+        e.enqueue(request, Schedule::default()).unwrap();
+        assert_eq!(e.stats().unwrap().jobs, 1);
+    }
+}

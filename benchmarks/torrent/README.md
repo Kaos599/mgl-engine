@@ -1,0 +1,27 @@
+# BitTorrent loopback measurements
+
+These are development smoke runs. The shared Linux 6.18.64 x86-64 host had an AMD EPYC 9V74, a four-CPU cgroup quota and other builds running. The compiler was rustc 1.101.0 (4fe83d837) with Cargo's unoptimized dev profile and debug symbols disabled. The MGL transfer and protocol sources were at f00bd81e2978a3807c3d802cc241f9c70f5a4a0a. Both runs used the same binaries. The Python wrapper in c56ae67 also records binary fingerprints and process resource use.
+
+From the MGL Engine root, give the [driver](../../crates/mgl-torrent/benchmarks/compare.py) a clean Maglev v1.8 checkout at de80a1dcf3865e2352f253a4783e006f95d6b5ea.
+
+```sh
+python3 crates/mgl-torrent/benchmarks/compare.py ../Maglev --profile debug --mib 16 --rounds 3
+python3 crates/mgl-torrent/benchmarks/compare.py ../Maglev --profile debug --mib 16 --rounds 5 --reuse-build
+```
+
+The [fixture](../../crates/mgl-torrent/benchmarks/transfer.rs) transfers 64 pieces of 256 KiB from one fresh loopback TCP seed to a fresh receiver per process. It disables trackers, web seeds, multicast discovery and DHT. Execution order alternates between the two binaries each round. Both must match the source byte for byte. The original Maglev creator emits a redundant empty hash at this exact piece boundary, which its own protocol accepts. MGL fixes that creator bug.
+
+Timing starts immediately before receiver setup. Initialization includes local storage setup. Throughput divides 16 MiB by wall time through verified completion, including initialization. Return time additionally includes session shutdown, which has a one-second delay. The baseline calls Maglev's tagged protocol fork directly, omitting Android services and app scheduling. MGL goes through the public adapter including directory locking, metadata validation and a durable checksummed resume file. Linux `wait4` CPU, peak RSS and block I/O include payload generation, seeding, transfer, final byte comparison and teardown. Binary sizes describe the two fixture programs.
+
+## Medians
+
+| Run | Implementation | Initialization (ms) | Verified throughput (MiB/s) | Returned (s) | CPU (s) | Peak RSS (KiB) | Input / output blocks |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [3 rounds](smoke.json) | Maglev | 36.435 | 10.95 | 2.470 | — | — | — |
+| 3 rounds | MGL | 27.877 | 11.82 | 2.406 | — | — | — |
+| [5 rounds](repeat.json) | Maglev | 17.657 | 5.76 | 3.780 | 2.662 | 61,484 | 0 / 65,568 |
+| 5 rounds | MGL | 50.918 | 7.10 | 3.498 | 2.838 | 61,524 | 0 / 65,576 |
+
+The repeat showed 33.261 ms more initialization time and 6.6% more process CPU for MGL. Inspection found an HTTPS client built for disabled web seeds, so MGL now skips that work. The lock, additional metadata checks and resume file synchronization remain. Both implementations showed large timing variation. With identical binaries, the baseline median throughput nearly halved between trials. Repeat CPU samples ranged from 2.18 to 4.69 s for Maglev and 2.20 to 3.68 s for MGL. The second run also saw one MGL return 1.63 s after verified completion. The shared host cannot distinguish these effects from scheduling or storage delays. The initial MGL harness binary was 1.6% larger. These results do not establish a speedup or release parity.
+
+The original trials preceded the uTP dependency update to ringbuf 0.5.3. They exercised TCP only. Use the driver defaults on an idle machine for the five-round, 64 MiB release comparison.
