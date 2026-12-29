@@ -1,3 +1,4 @@
+// Modified from upstream by Maglev. See docs/torrent-inventory.tsv.
 use std::sync::atomic::AtomicU32;
 
 use crate::{

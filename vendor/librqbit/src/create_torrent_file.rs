@@ -1,3 +1,4 @@
+// Modified from upstream by Maglev and MGL Engine. See docs/torrent-inventory.tsv.
 use std::borrow::Cow;
 use std::ffi::OsStr;
 use std::io::{BufWriter, Read};

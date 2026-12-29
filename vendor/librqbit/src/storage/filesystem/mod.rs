@@ -1,3 +1,4 @@
+// Modified from upstream by Maglev. See docs/torrent-inventory.tsv.
 mod directories;
 mod fs;
 mod opened_file;

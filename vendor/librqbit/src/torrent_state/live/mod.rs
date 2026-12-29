@@ -1,3 +1,4 @@
+// Modified from upstream by Maglev and MGL Engine. See docs/torrent-inventory.tsv.
 // The main logic of rqbit is here - connecting to peers, reading and writing messages
 // to them, tracking peer state etc.
 //

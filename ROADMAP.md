@@ -4,6 +4,8 @@ Use [Maglev 1.8 final](https://github.com/Kaos599/Maglev/releases/tag/v1.8), com
 
 ## Implementation record
 
+- [x] Add the [native desktop package checks](.github/workflows/desktop.yml), [npm release procedure](npm/PACKAGING.md) and [50-question keyboard review](docs/ux-review.md). Signing and distribution remain separate release steps.
+
 - [x] Inventory the Rust driver, 123 JNI names, host policies, optional producers and developer boundary in [MIGRATION.md](MIGRATION.md).
 - [x] Establish a GPL workspace and independent media and subtitle features in [#1](https://github.com/Kaos599/mgl-engine/pull/1).
 - [x] Extract scheduling, rate, connectivity and storage planners with cross-language fixtures in [#2](https://github.com/Kaos599/mgl-engine/pull/2).

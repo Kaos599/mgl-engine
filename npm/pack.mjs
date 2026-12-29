@@ -14,8 +14,6 @@ const root = dirname(here);
 const dist = join(here, 'dist');
 const template = JSON.parse(readFileSync(join(here, 'package.json'), 'utf8'));
 const platforms = {
-  'linux-x64-gnu': 'x86_64-unknown-linux-gnu',
-  'linux-arm64-gnu': 'aarch64-unknown-linux-gnu',
   'linux-x64-musl': 'x86_64-unknown-linux-musl',
   'linux-arm64-musl': 'aarch64-unknown-linux-musl',
   'darwin-x64': 'x86_64-apple-darwin',
@@ -29,12 +27,12 @@ function run(command, args, cwd = root) {
 }
 
 // Catch common artifact mix-ups without executing a supplied binary.
-function verifyHeader(bytes, os, cpu, libc) {
+function verifyHeader(bytes, os, cpu) {
   const arm = cpu === 'arm64';
   if (os === 'linux') {
     return bytes.readUInt32BE() === 0x7f454c46 && bytes[4] === 2 && bytes[5] === 1
       && bytes.readUInt16LE(18) === (arm ? 183 : 62)
-      && !bytes.includes(libc === 'glibc' ? '/ld-musl-' : '/ld-linux-');
+      && !bytes.includes('/ld-musl-') && !bytes.includes('/ld-linux-');
   }
   if (os === 'darwin') {
     return bytes.readUInt32LE() === 0xfeedfacf
@@ -45,44 +43,10 @@ function verifyHeader(bytes, os, cpu, libc) {
     && bytes.readUInt16LE(offset + 4) === (arm ? 0xaa64 : 0x8664);
 }
 
-function notices(target) {
-  const metadata = JSON.parse(run('cargo', ['metadata', '--format-version=1', '--locked',
-    '--offline', '--filter-platform', target]));
-  const nodes = new Map(metadata.resolve.nodes.map(n => [n.id, n]));
-  const cli = metadata.packages.find(p => p.name === 'mgl-cli');
-  const included = new Set([cli.id]);
-  for (const id of included) {
-    for (const dep of nodes.get(id).deps) {
-      if (dep.dep_kinds.some(d => d.kind !== 'dev')) included.add(dep.pkg);
-    }
-  }
-  const lines = [
-    'Maglev and MGL Engine are derived from Maglev v1.8 and include modified rqbit components.',
-    'See LICENSE, NOTICE and the patch records and retained notices in source.tar.gz.',
-    'Cargo normal and build dependencies for ' + target + ' (including build tools).',
-    'See Cargo.lock for exact revisions and checksums. Registry links provide upstream source.',
-  ];
-  for (const pkg of metadata.packages.filter(p => included.has(p.id))) {
-    const dir = dirname(pkg.manifest_path);
-    lines.push('', '---- ' + pkg.name + ' ' + pkg.version + ' ----', pkg.license || 'See source');
-    if (pkg.source) lines.push('https://crates.io/crates/' + pkg.name + '/' + pkg.version);
-    for (const f of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
-      if (f.isFile() && /^(license|licence|notice|copyright|copying|unlicense)([-_.]|$)/i.test(f.name)) {
-        lines.push('', f.name, readFileSync(join(dir, f.name), 'utf8'));
-      }
-    }
-  }
-  if (values['runtime-notices']) {
-    lines.push('', '---- Additional runtime notices ----', readFileSync(values['runtime-notices'], 'utf8'));
-  }
-  return lines.join('\n') + '\n';
-}
-
 function pack(name, binary, revision) {
-  const [os, cpu, abi] = name.split('-');
-  const libc = abi === 'gnu' ? 'glibc' : abi;
+  const [os, cpu] = name.split('-');
   const bytes = readFileSync(binary);
-  if (bytes.length < 64 || !verifyHeader(bytes, os, cpu, libc)) {
+  if (bytes.length < 64 || !verifyHeader(bytes, os, cpu)) {
     throw new Error('Binary header does not match ' + name);
   }
   const exe = os === 'win32' ? 'bin/maglev.exe' : 'bin/maglev';
@@ -93,9 +57,8 @@ function pack(name, binary, revision) {
     keywords: [...template.keywords, os, cpu],
     private: !revision,
     os: [os], cpu: [cpu],
-    ...(libc ? { libc: [libc] } : {}),
     bin: { maglev: exe },
-    files: ['bin', 'LICENSE', 'NOTICE', 'THIRD_PARTY.txt', 'source.tar.gz', 'BUILD.json'],
+    files: ['bin', 'LICENSE', 'NOTICE', 'THIRD_PARTY.txt', 'source.tar.gz', 'dependencies.tar', 'BUILD.json'],
     publishConfig: { access: 'public' },
   };
   if (!revision) manifest.version += '-smoke';
@@ -105,19 +68,23 @@ function pack(name, binary, revision) {
     writeFileSync(join(stage, exe), bytes);
     chmodSync(join(stage, exe), 0o755);
     copyFileSync(join(root, 'LICENSE'), join(stage, 'LICENSE'));
-    copyFileSync(join(root, 'crates/mgl-search/NOTICE'), join(stage, 'NOTICE'));
+    writeFileSync(join(stage, 'NOTICE'), readFileSync(join(here, 'NOTICE'), 'utf8')
+      + '\n' + readFileSync(join(root, 'crates/mgl-search/NOTICE'), 'utf8'));
     const writeJson = (file, obj) => writeFileSync(join(stage, file), JSON.stringify(obj, null, 2) + '\n');
     writeJson('package.json', manifest);
     writeJson('BUILD.json', { revision, target: platforms[name],
+      modified: revision && run('git', ['show', '-s', '--format=%cI', revision]),
+      compiler: run('rustc', ['-V']),
       sha256: createHash('sha256').update(bytes).digest('hex') });
     const filename = manifest.name.slice(1).replace('/', '-') + '-' + manifest.version + '.tgz';
     const readme = readFileSync(join(here, 'README.md'), 'utf8')
-      .replaceAll(/kaos599-maglev-linux-x64-gnu-[\w.+-]+\.tgz/g, filename)
-      .replaceAll('x86_64-unknown-linux-gnu', platforms[name]);
+      .replaceAll(/kaos599-maglev-linux-x64-musl-[\w.+-]+\.tgz/g, filename)
+      .replaceAll('x86_64-unknown-linux-musl', platforms[name]);
     if (revision) {
       run('git', ['archive', '--format=tar.gz', '--prefix=mgl-engine/', '--output=' +
-        join(stage, 'source.tar.gz'), revision]);
-      writeFileSync(join(stage, 'THIRD_PARTY.txt'), notices(platforms[name]));
+        join(stage, 'source.tar.gz').replaceAll('\\', '/'), revision]);
+      console.log(run(process.platform === 'win32' ? 'python' : 'python3',
+        [join(here, 'sources.py'), stage, platforms[name]]));
       writeFileSync(join(stage, 'README.md'), readme);
     } else {
       writeFileSync(join(stage, 'README.md'),
@@ -126,12 +93,15 @@ function pack(name, binary, revision) {
     for (const file of readdirSync(stage)) {
       chmodSync(join(stage, file), file === 'bin' ? 0o755 : 0o644);
     }
-    const [result] = JSON.parse(run('npm', [
+    const windows = process.platform === 'win32';
+    const npm = join(dirname(process.execPath), 'node_modules/npm/bin/npm-cli.js');
+    const [result] = JSON.parse(run(windows ? process.execPath : 'npm', [
+      ...(windows ? [npm] : []),
       'pack', '--offline', '--no-update-notifier', '--cache', join(here, '.cache', 'npm'),
       '--ignore-scripts', '--json', '--pack-destination', dist,
     ], stage));
     const entry = result.files.find(f => f.path === exe);
-    if (!entry || !(entry.mode & 0o111)) throw new Error('Package lost the executable mode');
+    if (!entry || (os !== 'win32' && !(entry.mode & 0o111))) throw new Error('Package lost the executable mode');
     console.log(join(dist, result.filename));
   } finally {
     rmSync(stage, { recursive: true, force: true });
@@ -139,10 +109,9 @@ function pack(name, binary, revision) {
 }
 
 const { values } = parseArgs({ options: {
-  'runtime-notices': { type: 'string' },
   binary: { type: 'string', multiple: true }, smoke: { type: 'boolean' },
 } });
-if (!values.binary?.length) throw new Error('Pass --binary linux-x64-gnu=/path/to/maglev [--smoke]');
+if (!values.binary?.length) throw new Error('Pass --binary linux-x64-musl=/path/to/maglev [--smoke]');
 const binaries = new Map();
 for (const pair of values.binary) {
   const sep = pair.indexOf('=');

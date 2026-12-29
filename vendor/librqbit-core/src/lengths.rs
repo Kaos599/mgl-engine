@@ -1,3 +1,4 @@
+// Modified from upstream by MGL Engine. See docs/torrent-inventory.tsv.
 use crate::{Error, constants::CHUNK_SIZE};
 
 pub fn last_element_size<T>(total_length: T, piece_length: T) -> T

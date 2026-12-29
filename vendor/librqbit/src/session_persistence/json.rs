@@ -1,3 +1,4 @@
+// Modified from upstream by Maglev. See docs/torrent-inventory.tsv.
 use std::{any::TypeId, collections::HashMap, path::PathBuf};
 
 use crate::{

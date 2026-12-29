@@ -109,7 +109,7 @@ fn message(error: Error) -> String {
     match error {
         Error::Busy => "Another worker owns the queue.",
         Error::Missing => "The job is no longer available.",
-        Error::InvalidState => "This action is unavailable in the current state.",
+        Error::InvalidState => "Unavailable in the current state.",
         Error::Conflict => "This destination is already reserved.",
         Error::InvalidInput => "Check the settings, source and destination.",
         Error::Integrity => "File verification failed.",
@@ -738,6 +738,11 @@ impl Backend {
                 // our own idle worker and restore it after any verify outcome.
                 let restart = self.status() == "running";
                 if restart {
+                    // Invalid requests must not release a healthy worker's lock.
+                    // Engine::verify rechecks the state after taking ownership.
+                    if self.engine.status(id).map_err(message)?.state != State::Complete {
+                        return Err(message(Error::InvalidState));
+                    }
                     if self
                         .engine
                         .list()
@@ -965,7 +970,13 @@ mod tests {
         client.action(Action::Pause, 1).await.unwrap();
         client.action(Action::Resume, 1).await.unwrap();
         client.action(Action::Pause, 1).await.unwrap();
+        let worker_id = || match &*client.worker.lock().unwrap() {
+            Worker::Running { task, .. } => task.id(),
+            _ => panic!("worker should be running"),
+        };
+        let before = worker_id();
         assert!(client.action(Action::Verify, 1).await.is_err());
+        assert_eq!(before, worker_id());
         assert_eq!(client.snapshot().unwrap().worker, "running");
         client.close().await;
     }

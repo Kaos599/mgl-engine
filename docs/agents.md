@@ -9,15 +9,15 @@ desktop terminal opens the [terminal interface](terminal.md).
 ## Install and check the binary
 
 Choose one installer for a verified local tarball matching your system.
-These examples target Linux x86-64 with glibc. They require no registry
+These examples target Linux x86-64 with a static musl build. They require no registry
 publication or install scripts.
 
 ```sh
-npm install -g --ignore-scripts ./kaos599-maglev-linux-x64-gnu-0.1.0.tgz
+npm install -g --ignore-scripts ./kaos599-maglev-linux-x64-musl-0.1.0.tgz
 ```
 
 ```sh
-bun add -g --ignore-scripts ./kaos599-maglev-linux-x64-gnu-0.1.0.tgz
+bun add -g --ignore-scripts ./kaos599-maglev-linux-x64-musl-0.1.0.tgz
 ```
 
 Alternatively, build from a reviewed checkout using current stable Rust, a
@@ -90,7 +90,7 @@ digest when available. Without it, HTTP verification compares the file
 with its completion digest and detects subsequent changes. Torrent
 verification checks the selected data against the metainfo. Both checks
 run locally and require a completed job and exclusive worker ownership.
-Stop the watch worker before verifying.
+Stop the watch worker before verifying, even when the active count is zero. A failed integrity recheck can return exit 1 while the recorded job still shows `complete`. Trust the verification result for current file integrity. A queue reservation conflict returns exit 4. An existing untracked destination can fail with exit 1. Inspect the destination before retrying. Maglev leaves existing files in place.
 
 ## Select a search result
 

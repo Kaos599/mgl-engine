@@ -115,6 +115,47 @@ async fn landing_input_help_and_safe_paste() {
 }
 
 #[tokio::test]
+async fn narrow_indexer_and_worker_hints_survive_notices() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = open(&dir);
+    let narrow = |app: &App| {
+        let mut screen = Terminal::new(TestBackend::new(46, 16)).unwrap();
+        screen.draw(|frame| view::draw(frame, app)).unwrap();
+        screen
+            .backend()
+            .buffer()
+            .content
+            .iter()
+            .map(|cell| cell.symbol())
+            .collect::<String>()
+    };
+    keys(&mut app, &[Key::Tab]);
+    let text = narrow(&app);
+    assert!(text.contains("W Help") && !text.contains("W Start"));
+    app.notice = press(&mut app, Char('w')).unwrap_err();
+    assert!(narrow(&app).contains("maglev run --watch"));
+    keys(&mut app, &[Char('i')]);
+    app.at[2] = app
+        .backend
+        .indexers
+        .iter()
+        .position(|p| p.warning.is_some())
+        .unwrap();
+    keys(&mut app, &[Char(' ')]);
+    let text = narrow(&app);
+    assert!(text.contains("Malware risk. Check names and sizes."));
+    assert!(text.contains("Indexer selection saved"));
+    for (index, max) in [(0, 64), (4, 32), (7, 100), (8, 60)] {
+        for n in [0, max + 1] {
+            assert_eq!(
+                app.setting(index, Some(n)).unwrap_err(),
+                format!("Choose a value from 1 to {max}.")
+            );
+        }
+    }
+}
+
+#[tokio::test]
 async fn settings_save_exact_rates_and_terminal_defaults() {
     let dir = tempfile::tempdir().unwrap();
     let mut app = open(&dir);
@@ -457,4 +498,38 @@ async fn pending_search_cannot_populate_a_new_sort_or_category() {
         keys(&mut app, &[Key::Esc]);
         assert!(app.hits().is_empty());
     }
+}
+
+#[tokio::test]
+async fn landing_shortcuts_and_draft_survive_a_settings_detour() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = open(&dir);
+    for (w, h) in [(46, 16), (80, 24), (110, 32)] {
+        let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
+        terminal.draw(|frame| view::draw(frame, &app)).unwrap();
+        let buffer = terminal.backend().buffer();
+        let screen: String = buffer.content.iter().map(|cell| cell.symbol()).collect();
+        assert!(screen.contains("Enter Search or browse · Tab Transfers"));
+        assert!(screen.contains("Shift+Tab Settings · F1 Keys · Ctrl+C Quit"));
+        assert!(screen.contains("F2 6 indexers · 0 active · 0 transfers"));
+    }
+    paste(&mut app, "draft");
+    keys(&mut app, &[Key::F(2)]);
+    assert_eq!(app.tab, Tab::Indexers);
+    assert!(render(&app, Mode::List).contains("D Public defaults"));
+    keys(&mut app, &[Enter, Left, BackTab, Key::Tab]);
+    assert_eq!(app.editor.value, "draft");
+    assert_eq!(app.editor.at, 4);
+    keys(&mut app, &[Key::Tab, Char('i'), Enter]);
+    assert_eq!(app.editor.value, "draft");
+    assert!(app.query.is_empty() && app.search.is_none());
+    app.query = "prior title".to_owned();
+    ctrl(&mut app, 'u');
+    keys(&mut app, &[Key::F(2), Enter]);
+    assert!(app.editor.value.is_empty());
+    assert!(app.search.is_none());
+    ctrl(&mut app, 'u');
+    paste(&mut app, "https://example.org/image.torrent?data=1");
+    keys(&mut app, &[Enter]);
+    assert!(render(&app, Mode::Filename).contains("saves the .torrent file only"));
 }

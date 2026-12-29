@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Updated the desktop terminal with compact shortcuts, F2 for provider review, preserved search drafts and clearer cancellation and media prompts. Added platform packaging checks, source archives and runtime license notices.
+
 - Added CLI alias discovery, explicit terminal indexer clearing, and a [validation matrix](docs/validation.md). Fixed late search results after filter changes and panic on closed output pipes.
 
 - Renamed the executable to `maglev`. Added a native Ratatui terminal, persisted preferences, media classification, JSON command discovery and platform-specific npm and Bun packaging.

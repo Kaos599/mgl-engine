@@ -223,6 +223,16 @@ impl App {
             return Ok(());
         }
         let n = value.unwrap_or(0);
+        let maximum = match index {
+            0 => Some(64),
+            4 => Some(32),
+            7 => Some(100),
+            8 => Some(60),
+            _ => None,
+        };
+        if let Some(max) = maximum.filter(|&max| !(1..=max).contains(&n)) {
+            return Err(format!("Choose a value from 1 to {max}."));
+        }
         match index {
             0 => patch.parallelism = Some(n.try_into().map_err(|_| "Choose 1 to 64.")?),
             1 | 2 => {

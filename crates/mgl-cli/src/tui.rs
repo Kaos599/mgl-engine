@@ -185,6 +185,7 @@ struct App {
     at: [usize; 5],
     menu: usize,
     editor: Editor,
+    pending_query: Option<Editor>,
     notice: String,
     query: String,
     sort: Sort,
@@ -232,6 +233,7 @@ impl App {
             help: 0,
             at: [0; 5],
             editor: Editor::default(),
+            pending_query: None,
             menu: 0,
             notice: String::new(),
             query: String::new(),
@@ -458,8 +460,22 @@ impl App {
     }
     fn direct(&mut self, source: String, k: Kind) {
         let http = k == Kind::Http;
-        let label = if http {
-            classify(&source, "")
+        let label = if http
+            && source
+                .split(['?', '#'])
+                .next()
+                .is_some_and(|path| path.to_ascii_lowercase().ends_with(".torrent"))
+        {
+            "HTTP · saves the .torrent file only".into()
+        } else if http {
+            classify(
+                &source,
+                if self.tab == Tab::Media && self.mode == Mode::List {
+                    &self.mime
+                } else {
+                    ""
+                },
+            )
         } else if k == Kind::Local {
             "Local torrent".into()
         } else {
@@ -604,13 +620,28 @@ impl App {
         Ok(())
     }
 
+    fn edit_query(&mut self) {
+        self.tab = Tab::Search;
+        self.edit(Mode::Query, self.query.clone());
+        if let Some(editor) = self.pending_query.take() {
+            self.editor = editor;
+        }
+    }
+
     fn switch(&mut self, tab: Tab) {
+        // A tab change is temporary. Never treat a draft as a submitted search.
+        if self.mode == Mode::Query
+            && tab != Tab::Search
+            && (!self.query.is_empty() || !self.editor.value.is_empty())
+        {
+            self.pending_query = Some(std::mem::take(&mut self.editor));
+        }
         self.tab = tab;
         self.mode = Mode::List;
         self.editor = Editor::default();
         self.drafts.clear();
-        if tab == Tab::Search && self.query.is_empty() {
-            self.mode = Mode::Query
+        if tab == Tab::Search && (self.query.is_empty() || self.pending_query.is_some()) {
+            self.edit_query()
         }
         if tab == Tab::Media && self.media.is_empty() {
             self.mode = Mode::MediaUrl
@@ -721,8 +752,7 @@ impl App {
             Key::Left => self.switch(TABS[(tab + TABS.len() - 1) % TABS.len()]),
             Key::Right => self.switch(TABS[(tab + 1) % TABS.len()]),
             Key::Char('/') => {
-                self.tab = Tab::Search;
-                self.edit(Mode::Query, self.query.clone());
+                self.edit_query();
             }
             Key::Char('a') => self.edit(Mode::Source, String::new()),
             Key::Char('t') => self.switch(Tab::Transfers),
@@ -776,8 +806,7 @@ impl App {
                 },
                 Tab::Indexers => match k {
                     Key::Enter => {
-                        self.tab = Tab::Search;
-                        self.edit(Mode::Query, self.query.clone());
+                        self.edit_query();
                     }
                     Key::Char(' ') | Key::Char('d') => {
                         let mut p = self.prefs.clone();
@@ -805,9 +834,7 @@ impl App {
                 Tab::Transfers => {
                     if k == Key::Char('w') {
                         if self.snapshot.worker == "external" {
-                            return Err(
-                                "External worker mode. Run maglev run --watch separately.".into()
-                            );
+                            return Err("External worker mode · maglev run --watch".into());
                         }
                         return self.action(None, 0);
                     }
@@ -871,6 +898,7 @@ impl App {
             }
             if self.mode == Mode::List {
                 self.tab = Tab::Search;
+                self.pending_query = None;
                 self.edit(Mode::Query, String::new());
             }
             if self.mode.editing() {
@@ -926,6 +954,10 @@ impl App {
             if matches!(k, Key::Esc | Key::Char('?' | 'q') | Key::Enter | Key::F(1)) {
                 self.mode = self.previous;
             }
+            return Ok(());
+        }
+        if k == Key::F(2) && matches!(self.mode, Mode::Query | Mode::List) {
+            self.switch(Tab::Indexers);
             return Ok(());
         }
         if k == Key::F(1)
@@ -1011,6 +1043,7 @@ fn interact(app: &mut App, stop: mgl_engine::CancellationToken) -> io::Result<()
     let start = Instant::now();
     let mut poll = start;
     let mut dirty = true;
+    let mut controls_visible = false;
     while !app.quit && !stop.is_cancelled() {
         if !app.rx.is_empty() {
             app.receive();
@@ -1028,12 +1061,25 @@ fn interact(app: &mut App, stop: mgl_engine::CancellationToken) -> io::Result<()
             (start.elapsed().as_millis() / 100) as u64
         };
         if dirty || (app.tick > 0 && app.mode == Mode::Query) {
-            terminal.draw(|frame| view::draw(frame, app))?;
+            let area = terminal.draw(|frame| view::draw(frame, app))?.area;
+            controls_visible = view::fits(area.width, area.height);
             dirty = false;
         }
         if event::poll(Duration::from_millis(100))? {
             let e = event::read()?;
             dirty = true;
+            // Never submit an invisible field or confirm a hidden operation.
+            // Check both the last frame and the live size for queued resize events.
+            let size = terminal.size()?;
+            if !controls_visible || !view::fits(size.width, size.height) {
+                let quit = matches!(&e, Event::Key(key)
+                    if key.code == Key::Char('c') && key.modifiers.contains(KeyModifiers::CONTROL));
+                let stop_batch =
+                    app.batch.is_some() && matches!(&e, Event::Key(key) if key.code == Key::Esc);
+                if !quit && !stop_batch {
+                    continue;
+                }
+            }
             if let Err(message) = app.input(e) {
                 app.notice = message;
             }

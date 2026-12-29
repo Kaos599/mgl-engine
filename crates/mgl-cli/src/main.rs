@@ -146,7 +146,7 @@ enum Command {
     Cancel { id: Id },
     /// Forget a stopped job without deleting published files.
     Remove { id: Id },
-    /// Verify a completed job while the worker is idle.
+    /// Verify a completed job after stopping the worker.
     Verify { id: Id },
     /// Summarize queue activity and totals.
     Stats,

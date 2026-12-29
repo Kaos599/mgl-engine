@@ -1,27 +1,71 @@
-# Maglev — Rust download manager for HTTP and BitTorrent
+<div align="center">
 
-Search indexes, queue magnet links, resume interrupted downloads and verify files from one terminal. **Maglev** combines a keyboard-driven Ratatui interface with a JSON CLI for scripts and AI agents. The native executable runs on its own, without Node.js, Bun, Python or a Rust toolchain.
+<img src="docs/images/engine.svg" alt="Maglev Engine, the Rust download core behind Maglev" width="100%">
 
-![Maglev terminal search with a high-speed train and skyline](docs/images/maglev.png)
+<p>
+  <a href="#install-maglev"><strong>Install</strong></a> ·
+  <a href="#terminal"><strong>Terminal</strong></a> ·
+  <a href="#search-indexes"><strong>Search</strong></a> ·
+  <a href="docs/agents.md"><strong>Agents</strong></a> ·
+  <a href="#embed-in-rust"><strong>Rust SDK</strong></a> ·
+  <a href="docs/validation.md"><strong>Tests</strong></a>
+</p>
 
-[Terminal shortcuts](docs/terminal.md) · [Agent workflows](docs/agents.md) · [Indexer search](docs/search.md) · [npm and Bun](npm/README.md) · [Rust SDK](#embed-in-rust) · [Validation matrix](docs/validation.md)
+<h3>Maglev Engine is the open-source Rust download core behind <a href="https://github.com/Kaos599/Maglev">Maglev</a>.</h3>
+
+Anyone can use it to build applications with resumable HTTP downloads, BitTorrent and indexer search under <a href="LICENSE">GPL-3.0-only</a>.
+
+<p>
+  <a href="https://github.com/Kaos599/mgl-engine/actions/workflows/check.yml"><img alt="Checks on dev" src="https://img.shields.io/github/actions/workflow/status/Kaos599/mgl-engine/check.yml?branch=dev&amp;style=flat-square&amp;label=checks&amp;labelColor=05070A&amp;color=CCFF00"></a>
+  <a href="npm/PACKAGING.md"><img alt="macOS, Windows and Linux" src="https://img.shields.io/badge/desktop-macOS%20%C2%B7%20Windows%20%C2%B7%20Linux-00E5FF?style=flat-square&amp;labelColor=05070A"></a>
+  <a href="docs/terminal.md"><img alt="Rust and Ratatui" src="https://img.shields.io/badge/terminal-Rust%20%2B%20Ratatui-E8ECEF?style=flat-square&amp;labelColor=05070A"></a>
+  <a href="LICENSE"><img alt="GPL-3.0-only" src="https://img.shields.io/badge/license-GPL--3.0--only-CCFF00?style=flat-square&amp;labelColor=05070A"></a>
+</p>
+
+</div>
+
+## Terminal
+
+<p align="center">
+  <img src="docs/images/maglev.png" alt="Maglev terminal search with the train, indexer count and keyboard shortcuts" width="88%">
+</p>
+<p align="center">
+  <a href="docs/images/maglev-indexers.png"><img src="docs/images/maglev-indexers.png" alt="Choose search indexers" width="32%"></a>
+  <a href="docs/images/maglev-transfers.png"><img src="docs/images/maglev-transfers.png" alt="Track a transfer and verify its saved file" width="32%"></a>
+  <a href="docs/images/maglev-settings.png"><img src="docs/images/maglev-settings.png" alt="Configure worker limits and terminal preferences" width="32%"></a>
+</p>
+<p align="center"><sub>Indexers · Transfers · Settings</sub></p>
+
+| Use Maglev as | Get started |
+| --- | --- |
+| **A terminal download manager** | Launch `maglev`. Search, queue a batch, pause and resume files, then verify their contents. [Keyboard guide](docs/terminal.md) |
+| **A CLI for scripts and agents** | Run `maglev --json describe`. Discover the commands, options, aliases and exit codes without a TTY. [Agent examples](docs/agents.md) |
+| **An engine for your application** | Embed the Rust library, choose protocols and connect your own interface to the durable queue. [Working client](examples/sdk/src/main.rs) |
 
 ## Install Maglev
 
-Use a verified binary for your platform. On Unix, make it executable with `chmod +x maglev` and run `./maglev`. Put it in a directory on your PATH to use `maglev` anywhere. The repository is in development. There is no published registry package or public binary release yet.
+**Pre-release** · The [desktop jobs](.github/workflows/desktop.yml) validate local packages for `dev`. No npm registry release or public download has been published. [Build from source](#build-from-source-and-try-the-cli) or use a verified local package for your OS and CPU.
 
-If you have a [locally packed native tarball](npm/PACKAGING.md), install it using either command below. This example is for x86-64 GNU/Linux. Both package managers install the native command directly.
+The standalone binary runs without Node.js, Bun, Python or Rust. Extract the archive, then run `chmod +x maglev && ./maglev` on Linux or macOS. On Windows, run `.\maglev.exe` in PowerShell.
+
+<details>
+<summary><strong>Install a local package with npm or Bun</strong></summary>
+
+Use the matching [package filename](npm/PACKAGING.md). For example, on Linux x64 choose one of the following.
 
 ```sh
-npm install -g --ignore-scripts ./kaos599-maglev-linux-x64-gnu-0.1.0.tgz
-# or
-bun add -g --ignore-scripts ./kaos599-maglev-linux-x64-gnu-0.1.0.tgz
+npm install -g --ignore-scripts ./kaos599-maglev-linux-x64-musl-0.1.0.tgz
+bun add -g --ignore-scripts ./kaos599-maglev-linux-x64-musl-0.1.0.tgz
 ```
 
-Run **`maglev`** to open the terminal. Type a title or paste a URL, magnet or torrent path. Press Enter to review, Tab to see transfers, Shift+Tab for settings, or ? for help. The Media tab classifies URLs and MIME types locally. For automation, start with `maglev --json describe`.
+Both install the native command with lifecycle scripts disabled. See [installation help](npm/README.md).
+
+</details>
+
+Type a title or paste a URL, magnet or torrent path. Press <kbd>F2</kbd> to choose who receives a search, <kbd>Enter</kbd> to submit, <kbd>Tab</kbd> for transfers, <kbd>Shift</kbd> + <kbd>Tab</kbd> for settings and <kbd>F1</kbd> for help. See the [50-question UX review](docs/ux-review.md) for workflows and limitations.
+
 
 ## Build from source and try the CLI
-
 
 Build with current stable Rust, a native C/C++ toolchain, CMake and Perl. Cargo builds bundled SQLite and TLS dependencies. The development code is on `dev`. Clone that branch and build the CLI from source.
 
@@ -37,6 +81,9 @@ maglev status 1
 maglev verify 1
 maglev stats
 ```
+
+<details>
+<summary><strong>Manage jobs, bandwidth, privacy and queue recovery</strong></summary>
 
 Use the returned job ID on an existing queue. For a trusted torrent file, enqueue a selection and run a foreground worker. File indices start at zero.
 
@@ -62,8 +109,10 @@ maglev remove 2
 - `download`, `add` and `resume` normally try to drain all ready jobs. With an existing worker they submit and return a snapshot. Use `--enqueue` to submit only. `run` recovers interrupted work. `run --watch` waits for more jobs and future schedules. Interrupt the worker to checkpoint. A foreground worker must be running to make progress.
 - `--priority` chooses which waiting job starts first. `--not-before` takes Unix seconds. `--limit` sets a per-transfer byte rate. Global budgets divide evenly across configured slots. Set at least 16384 bytes/s per torrent slot when limiting. Use `--sha256` with an independently verified expected HTTP digest. HTTP headers and proxies are available through `-H` and `--proxy`. Avoid passing secrets through shell history.
 - Give each torrent a dedicated, trusted directory. `add` accepts a local torrent, magnet, hex info hash or a supported HTTPS torrent URL. Supply initial peer addresses with repeatable `--peer IP:PORT` and set the listener with `--listen IP:PORT`. Use `--no-trackers` or `--no-web-seeds` to control those sources. Use `--private` for restricted discovery, `--no-dht` to disable DHT, `--sequential` to prefer piece order and `--seed` to stay active after completion. Add `--seed-ratio-limit 1.5 --seed-time-limit-mins 30` to stop at either threshold. [Seed counters](docs/torrent.md) reset when the transfer restarts.
-- Wait for `active: false` after a stop. Cancellation is terminal. Removal forgets a stopped record. Neither operation deletes published files. HTTP cancellation discards private partials. Torrents retain data and resume information. Verification requires an idle worker and a completed row.
+- Wait for `active: false` after a stop. Cancellation is terminal. Removal forgets a stopped record. Neither operation deletes published files. HTTP cancellation discards private partials. Torrents retain data and resume information. Verify a completed job after stopping any external worker, even an idle `run --watch` process.
 - `--json` prints a machine-readable result. Exit 0 indicates success or accepted intent. A background job can fail later. Exit 1 indicates a transfer, storage or verification failure, 2 invalid input, 3 missing ID, 4 ownership or state conflict, and 130 a graceful interruption. With `--json`, invalid command arguments return a JSON error on stdout.
+
+</details>
 
 ## Search indexes
 
@@ -133,4 +182,6 @@ The Rust library extracts resumable HTTP(S) and BitTorrent v1 drivers from [Magl
 - [Source inventory](MIGRATION.md) and [architecture decisions](docs/architecture/extraction.md)
 - [Formal models](formal/README.md), [performance lab](benchmarks/README.md), [roadmap](ROADMAP.md) and [contributor checks](CONTRIBUTING.md)
 
-Maglev follows Maglev's [GPL-3.0 licence](LICENSE). Original Maglev contributors and the authors of [rqbit](https://github.com/ikatson/rqbit) retain their rights. See [the patch ledger](vendor/librqbit/MAGLEV_PATCH.md) and [file inventory](docs/torrent-inventory.tsv) for upstream attribution and changes. Vendored components retain their own notices.
+## License and credits
+
+Maglev Engine is distributed under [GPL-3.0-only](LICENSE). The train and wordmark come from [Maglev v1.8](https://github.com/Kaos599/Maglev/tree/v1.8/assets/brand). Original Maglev contributors and the authors of [rqbit](https://github.com/ikatson/rqbit) retain their rights. See [the patch ledger](vendor/librqbit/MAGLEV_PATCH.md) and [file inventory](docs/torrent-inventory.tsv) for upstream attribution and changes. Vendored components retain their own notices.

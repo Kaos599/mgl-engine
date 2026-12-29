@@ -46,7 +46,7 @@ The media, policy and discovery PRs were merged into dev before the drivers. The
 
 ## 3. Parity with Maglev 1.8
 
-[PARITY.md](PARITY.md) lists each implemented capability, evidence and gaps. [MIGRATION.md](MIGRATION.md) maps Rust, Kotlin, JNI and application code, including the 123 distinct native entry points. [The torrent inventory](docs/torrent-inventory.tsv) compares 167 file entries with the registry and tagged trees. The [iOS socket override](vendor/librqbit-dualstack-sockets/MGL_PATCH.md) records its separate registry source and patch. The [original ledger](vendor/librqbit/MAGLEV_PATCH.md) explains Maglev’s protocol patches.
+[PARITY.md](PARITY.md) lists each implemented capability, evidence and gaps. [MIGRATION.md](MIGRATION.md) maps Rust, Kotlin, JNI and application code, including the 123 distinct native entry points. [The torrent inventory](docs/torrent-inventory.tsv) compares 168 file entries with the registry and tagged trees. The [iOS socket override](vendor/librqbit-dualstack-sockets/MGL_PATCH.md) records its separate registry source and patch. The [original ledger](vendor/librqbit/MAGLEV_PATCH.md) explains Maglev’s protocol patches.
 
 Direct HTTP byte transfers retain the original state machine and range recovery. The adapter adds output reservations, a private stage, checksum verification and no-replace publication. The torrent library retains peer discovery, streaming, file controls and piece checks. The adapter uses verified metadata and a full recheck instead of trusting a stored bitfield. It corrects an extra piece hash at exact payload boundaries. Both protocols share the new queue. The queue does not import Android profile state or implement host-owned delivery and platform policy automatically.
 

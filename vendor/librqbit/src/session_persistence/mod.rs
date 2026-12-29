@@ -1,3 +1,4 @@
+// Modified from upstream by Maglev. See docs/torrent-inventory.tsv.
 pub mod json;
 #[cfg(feature = "postgres")]
 pub mod postgres;

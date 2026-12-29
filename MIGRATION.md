@@ -89,3 +89,7 @@ The 123 Kotlin `external fun` names in [NativeCore.kt](https://github.com/Kaos59
 * Android network selection in the HTTP driver requires `android-boost`. Default Android builds keep the routing registry off. Kotlin must supply a real network handle and manage route policy. The feature does not port the Android foreground service or torrent mobile policy.
 * Three [Linux Git consumers](benchmarks/linux/05be8e4-consumers.json) resolved the direct HTTP driver and the HTTP-only and torrent-only engines in separate Cargo projects. Desktop consumers on this target needed no workspace patches. The Android and Apple overrides above remain host responsibilities.
 * The torrent adapter passes decoded file information to the storage checks and uses the parsed seed list for magnets. Bounded metadata reads run in one blocking task. The protocol still verifies its own input. Resume publication still syncs the file, publishes without replacement and syncs the directory on Unix.
+
+## Desktop distribution
+
+The terminal and npm tooling are new to this extraction. The [README banner](docs/images/engine.svg) reuses the [v1.8 train and wordmark](https://github.com/Kaos599/Maglev/tree/v1.8/assets/brand). The command and Rust SDK share the same queue. Native archives include the [source and notices](npm/PACKAGING.md) for their build. Linux packages use static musl, Windows uses the static MSVC runtime and macOS links system libraries. The [torrent inventory](docs/torrent-inventory.tsv) records the individual upstream changes.

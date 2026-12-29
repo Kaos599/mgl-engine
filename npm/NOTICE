@@ -1,0 +1,21 @@
+Maglev 0.1.0
+This is a modified distribution of Maglev v1.8. The Maglev contributors
+adapted the engine and provider code and added the desktop terminal and
+packaging tools in 2026. See BUILD.json for the exact revision and date,
+MIGRATION.md for file ownership and docs/torrent-inventory.tsv in the
+project source for changes to the Apache-2.0 rqbit components.
+
+Maglev is distributed under GPL-3.0-only, without warranty. See LICENSE.
+Individual components retain their own terms and copyright notices.
+The local rustls-platform-verifier is the Maglev replacement, available
+under Apache-2.0 or MIT. Apache terms are included in the Rust licenses.
+
+source.tar.gz contains the project, vendor modifications and build scripts.
+dependencies.tar contains checksummed Cargo archives for the target and
+Rust standard library notices and license texts. Each .crate is a gzipped
+tar of the corresponding sources including nested third-party notices.
+THIRD_PARTY.txt lists components and credits. Consult npm/PACKAGING.md for
+rebuilding or relinking and npm/licenses for supplementary attributions.
+For targets using option-ext, its MPL-2.0 terms remain unchanged. The
+covered source is in dependencies.tar under crates/option-ext-0.2.0.crate.
+Keep these materials available with every copy of the executable.
