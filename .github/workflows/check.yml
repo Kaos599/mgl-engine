@@ -22,3 +22,14 @@ jobs:
       - run: cargo fmt -p mgl-media --check
       - run: cargo test --locked -p mgl-media
       - run: cargo test --locked -p mgl-media --no-default-features --features subtitles
+  policy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt -p mgl-policy --check
+      - run: cargo clippy --locked -p mgl-policy --all-targets -- -D warnings
+      - run: cargo test --locked -p mgl-policy
