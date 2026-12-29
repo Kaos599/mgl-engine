@@ -458,3 +458,25 @@ async fn pending_search_cannot_populate_a_new_sort_or_category() {
         assert!(app.hits().is_empty());
     }
 }
+
+#[tokio::test]
+async fn landing_shortcuts_and_draft_survive_a_settings_detour() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut app = open(&dir);
+    for (w, h) in [(46, 16), (80, 24), (110, 32)] {
+        let mut terminal = Terminal::new(TestBackend::new(w, h)).unwrap();
+        terminal.draw(|frame| view::draw(frame, &app)).unwrap();
+        let buffer = terminal.backend().buffer();
+        let screen: String = buffer.content.iter().map(|cell| cell.symbol()).collect();
+        assert!(screen.contains("Enter Search or browse · Tab Transfers"));
+        assert!(screen.contains("Shift+Tab Settings · F1 Keys · Ctrl+C Quit"));
+        assert!(screen.contains("6 indexers · 0 active · 0 transfers"));
+    }
+    paste(&mut app, "draft");
+    keys(&mut app, &[Left, BackTab, Key::Tab]);
+    assert_eq!(app.editor.value, "draft");
+    assert_eq!(app.editor.at, 4);
+    keys(&mut app, &[Key::Tab, Char('i'), Enter]);
+    assert_eq!(app.editor.value, "draft");
+    assert!(app.query.is_empty() && app.search.is_none());
+}

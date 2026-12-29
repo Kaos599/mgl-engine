@@ -185,6 +185,7 @@ struct App {
     at: [usize; 5],
     menu: usize,
     editor: Editor,
+    pending_query: Option<Editor>,
     notice: String,
     query: String,
     sort: Sort,
@@ -232,6 +233,7 @@ impl App {
             help: 0,
             at: [0; 5],
             editor: Editor::default(),
+            pending_query: None,
             menu: 0,
             notice: String::new(),
             query: String::new(),
@@ -459,7 +461,14 @@ impl App {
     fn direct(&mut self, source: String, k: Kind) {
         let http = k == Kind::Http;
         let label = if http {
-            classify(&source, "")
+            classify(
+                &source,
+                if self.tab == Tab::Media && self.mode == Mode::List {
+                    &self.mime
+                } else {
+                    ""
+                },
+            )
         } else if k == Kind::Local {
             "Local torrent".into()
         } else {
@@ -604,13 +613,25 @@ impl App {
         Ok(())
     }
 
+    fn edit_query(&mut self) {
+        self.tab = Tab::Search;
+        self.edit(Mode::Query, self.query.clone());
+        if let Some(editor) = self.pending_query.take() {
+            self.editor = editor;
+        }
+    }
+
     fn switch(&mut self, tab: Tab) {
+        // A tab change is temporary. Never treat a draft as a submitted search.
+        if self.mode == Mode::Query && !self.editor.value.is_empty() {
+            self.pending_query = Some(std::mem::take(&mut self.editor));
+        }
         self.tab = tab;
         self.mode = Mode::List;
         self.editor = Editor::default();
         self.drafts.clear();
-        if tab == Tab::Search && self.query.is_empty() {
-            self.mode = Mode::Query
+        if tab == Tab::Search && (self.query.is_empty() || self.pending_query.is_some()) {
+            self.edit_query()
         }
         if tab == Tab::Media && self.media.is_empty() {
             self.mode = Mode::MediaUrl
@@ -721,8 +742,7 @@ impl App {
             Key::Left => self.switch(TABS[(tab + TABS.len() - 1) % TABS.len()]),
             Key::Right => self.switch(TABS[(tab + 1) % TABS.len()]),
             Key::Char('/') => {
-                self.tab = Tab::Search;
-                self.edit(Mode::Query, self.query.clone());
+                self.edit_query();
             }
             Key::Char('a') => self.edit(Mode::Source, String::new()),
             Key::Char('t') => self.switch(Tab::Transfers),
@@ -776,8 +796,7 @@ impl App {
                 },
                 Tab::Indexers => match k {
                     Key::Enter => {
-                        self.tab = Tab::Search;
-                        self.edit(Mode::Query, self.query.clone());
+                        self.edit_query();
                     }
                     Key::Char(' ') | Key::Char('d') => {
                         let mut p = self.prefs.clone();
@@ -871,6 +890,7 @@ impl App {
             }
             if self.mode == Mode::List {
                 self.tab = Tab::Search;
+                self.pending_query = None;
                 self.edit(Mode::Query, String::new());
             }
             if self.mode.editing() {

@@ -63,9 +63,9 @@ fn footer(f: &mut Frame, a: &App, keys: &str, detail: &str) {
     );
     put(f, 2, h - 2, w - 4, keys, LIME);
     let bottom = if w >= 78 {
-        "Tab Switch    / Search    A Add    , Settings    ? Keys    Q Quit"
+        "Tab Switch  / Search  A Add  , Settings  ? Keys  Q Quit"
     } else {
-        "Tab Switch   / Search   ? Keys   Q Quit"
+        "Tab Switch  / Search  ? Keys  Q Quit"
     };
     put(
         f,
@@ -75,7 +75,7 @@ fn footer(f: &mut Frame, a: &App, keys: &str, detail: &str) {
         if a.mode == Mode::List {
             bottom
         } else {
-            "Esc Back    F1 Keys    Ctrl+C Quit"
+            "Esc Back  F1 Keys  Ctrl+C Quit"
         },
         MUTED,
     );
@@ -105,11 +105,25 @@ fn field(f: &mut Frame, a: &App, y: u16, name: &str, hint: &str) {
         start -= c.len_utf8();
     }
     if text.is_empty() {
-        put(f, x + 4, y + 1, cells as u16, hint, MUTED)
+        put(f, x + 5, y + 1, cells as u16, hint, MUTED)
     } else {
         put(f, x + 4, y + 1, cells as u16, &text[start..], TEXT)
     }
     f.set_cursor_position((x + 4 + offset as u16, y + 1));
+}
+fn shortcuts(f: &mut Frame, y: u16, items: &[(&str, &str)]) {
+    let mut spans = Vec::new();
+    for (key, action) in items {
+        if !spans.is_empty() {
+            spans.push(Span::styled(" · ", Style::new().fg(MUTED)));
+        }
+        spans.push(Span::styled(*key, Style::new().fg(CYAN).bold()));
+        spans.push(Span::styled(format!(" {action}"), Style::new().fg(TEXT)));
+    }
+    f.render_widget(
+        Line::from(spans).centered(),
+        Rect::new(0, y, f.area().width, 1),
+    );
 }
 fn landing(f: &mut Frame, a: &App) {
     let Rect {
@@ -123,11 +137,13 @@ fn landing(f: &mut Frame, a: &App) {
     brand::draw(f, Rect::new(0, start, w, height), a.tick);
     let y = start + height;
     if tall {
-        line(f, y, "HTTP  ·  BitTorrent  ·  Index search", TEXT);
+        line(f, y, "HTTP · BitTorrent · Index search", TEXT);
     }
     let active = a.snapshot.jobs.iter().filter(|j| j.active).count();
     let status = if a.snapshot.config.offline {
         "Offline".into()
+    } else if a.prefs.indexers.len() == 1 {
+        "1 indexer".into()
     } else {
         format!("{} indexers", a.prefs.indexers.len())
     };
@@ -135,7 +151,7 @@ fn landing(f: &mut Frame, a: &App) {
         f,
         y + u16::from(tall),
         format!(
-            "{status}   ·   {active} active   ·   {} transfers",
+            "{status} · {active} active · {} transfers",
             a.snapshot.jobs.len()
         ),
         MUTED,
@@ -152,21 +168,19 @@ fn landing(f: &mut Frame, a: &App) {
             "Title, URL, hash or .torrent"
         },
     );
-    line(
+    shortcuts(
         f,
         input + 4,
-        "Enter  Search or browse   ·   Tab  Transfers",
-        TEXT,
+        &[("Enter", "Search or browse"), ("Tab", "Transfers")],
     );
-    line(
+    shortcuts(
         f,
         input + 5,
-        if w >= 65 {
-            "Shift+Tab  Settings    ·    ?  Keys    ·    Ctrl+C  Quit"
-        } else {
-            "?  Keys    ·    Ctrl+C  Quit"
-        },
-        LIME,
+        &[
+            ("Shift+Tab", "Settings"),
+            ("F1", "Keys"),
+            ("Ctrl+C", "Quit"),
+        ],
     );
     if !a.notice.is_empty() {
         line(f, h - 1, &a.notice, AMBER)
@@ -175,7 +189,7 @@ fn landing(f: &mut Frame, a: &App) {
             f,
             h - 2,
             format!(
-                "Save to  {}",
+                "Save to {}",
                 std::env::home_dir()
                     .and_then(|home| a.backend.downloads.strip_prefix(home).ok())
                     .map(|path| format!("~/{}", visible(&path.to_string_lossy())))
@@ -278,7 +292,7 @@ fn results(f: &mut Frame, a: &App) {
         3,
         w - 4,
         &format!(
-            "{:?}  ·  {:?}  ·  {} sources  ·  Page {}",
+            "{:?} · {:?} · {} sources · Page {}",
             a.category,
             a.sort,
             a.prefs.indexers.len(),
@@ -299,7 +313,7 @@ fn results(f: &mut Frame, a: &App) {
         footer(
             f,
             a,
-            "S Sort   C Category   I Indexers   T Transfers",
+            "S Sort  C Category  I Indexers  T Jobs",
             "Esc cancels a search",
         );
         return;
@@ -357,12 +371,12 @@ fn results(f: &mut Frame, a: &App) {
         f,
         a,
         if w >= 76 {
-            "Space Mark   D Download   Enter Review   S Sort   C Category   [ ] Pages"
+            "Space Mark  D Download  Enter Review  S Sort  C Category  [ ] Pages"
         } else {
-            "Space Mark  D Download  S Sort  C Filter"
+            "Space Mark  D Batch  Enter Review  [] Page"
         },
         hit.warning.unwrap_or(&format!(
-            "{} marked  ·  {} results",
+            "{} marked · {} results",
             a.marks.len(),
             a.hits().len()
         )),
@@ -381,7 +395,7 @@ fn transfers(f: &mut Frame, a: &App) {
         2,
         w - 4,
         &format!(
-            "Transfers   ·   {} active   ·   {} completed",
+            "Transfers · {} active · {} completed",
             jobs.iter().filter(|j| j.active).count(),
             jobs.iter().filter(|j| j.state == State::Complete).count()
         ),
@@ -393,11 +407,11 @@ fn transfers(f: &mut Frame, a: &App) {
         3,
         w - 4,
         &format!(
-            "Worker {}   ·   {} slots{}",
+            "Worker {} · {} slots{}",
             a.snapshot.worker,
             a.snapshot.config.parallelism,
             if a.snapshot.config.offline {
-                "   ·   OFFLINE"
+                " · OFFLINE"
             } else {
                 ""
             }
@@ -467,7 +481,7 @@ fn transfers(f: &mut Frame, a: &App) {
             .unwrap_or_else(|| j.output.to_string_lossy().into_owned());
         if let Some(rate) = a.rates.get(&j.id) {
             context = format!(
-                "{} /s   ·   {}",
+                "{} /s · {}",
                 size(*rate as u64),
                 j.total
                     .map(|n| format!(
@@ -509,7 +523,7 @@ fn indexers(f: &mut Frame, a: &App) {
         2,
         w - 4,
         &format!(
-            "{} enabled   ·   {} available",
+            "{} enabled · {} available",
             a.prefs.indexers.len(),
             a.backend.indexers.len()
         ),
@@ -555,7 +569,7 @@ fn indexers(f: &mut Frame, a: &App) {
         footer(
             f,
             a,
-            "Space Toggle   D Defaults   Enter Search",
+            "Space Toggle  D Defaults  Enter Edit query",
             p.warning
                 .unwrap_or("Selections are saved for future sessions."),
         );
@@ -563,16 +577,13 @@ fn indexers(f: &mut Frame, a: &App) {
 }
 fn settings(f: &mut Frame, a: &App) {
     let Rect { width: w, .. } = f.area();
-    put(f, 2, 2, w - 4, "Settings   ·   saved locally", TEXT);
+    put(f, 2, 2, w - 4, "Settings · saved locally", TEXT);
     put(
         f,
         2,
         3,
         w - 4,
-        &format!(
-            "Files   {}",
-            visible(&a.backend.downloads.to_string_lossy())
-        ),
+        &format!("Files  {}", visible(&a.backend.downloads.to_string_lossy())),
         MUTED,
     );
     let values = a.values();
@@ -587,7 +598,7 @@ fn settings(f: &mut Frame, a: &App) {
     footer(
         f,
         a,
-        "↑ ↓ Choose    Enter Change    I Indexers",
+        "↑ ↓ Choose  Enter Change  I Indexers",
         prefs::NOTES[a.at[4]],
     )
 }
@@ -608,7 +619,7 @@ fn media(f: &mut Frame, a: &App) {
     footer(
         f,
         a,
-        "Enter URL   H MIME type   D Download",
+        "Enter URL  H MIME type  D Download",
         "HTTP saves the original file, including manifests.",
     )
 }
@@ -628,7 +639,7 @@ pub(super) const HELP: [&str; 17] = [
     "T                  Open transfers",
     "P R V              Pause, resume, verify",
     "X D W              Cancel, remove, start",
-    "M                  Inspect media",
+    "M / H              Media / MIME type",
     ",                  Settings",
     "Q / Ctrl+C         Quit list / quit now",
 ];
@@ -645,7 +656,7 @@ fn overlay(f: &mut Frame, a: &App) {
     };
     match a.mode {
         Mode::Help => {
-            line(f, 2, "Maglev   /   Keyboard guide", LIME);
+            line(f, 2, "Maglev / Keyboard guide", LIME);
             let rows = (h - 9) as usize;
             let offset = a.help.min(HELP.len().saturating_sub(rows));
             for (i, key) in HELP.iter().skip(offset).take(rows).enumerate() {
@@ -654,8 +665,8 @@ fn overlay(f: &mut Frame, a: &App) {
             footer(
                 f,
                 a,
-                "↑ ↓ Scroll   Esc Return",
-                "Shortcuts apply outside text fields.",
+                "↑ ↓ Scroll  Esc Return",
+                "Esc leaves a field for list shortcuts.",
             );
         }
         Mode::Sort | Mode::Category | Mode::Suggestions => {
@@ -680,7 +691,7 @@ fn overlay(f: &mut Frame, a: &App) {
             footer(
                 f,
                 a,
-                "↑ ↓ Choose    Enter Apply",
+                "↑ ↓ Choose  Enter Apply",
                 "Uses your selected indexers.",
             );
         }
@@ -710,16 +721,24 @@ fn overlay(f: &mut Frame, a: &App) {
                 )
             });
             put(f, 2, h - 5, w - 4, &a.drafts[a.menu].label, TEXT);
-            footer(f, a, "Enter Queue all   Esc Back", detail);
+            footer(f, a, "Enter Queue all  Esc Back", detail);
         }
         Mode::Confirm(action, id) => {
             line(f, h / 2 - 2, format!("{action:?} transfer #{id}?"), AMBER);
-            line(f, h / 2, "Y Confirm    ·    Esc Back", TEXT);
+            if let Some(job) = a.snapshot.jobs.iter().find(|job| job.id == id) {
+                let name = job.output.file_name().unwrap_or_default();
+                line(f, h / 2 - 1, visible(&name.to_string_lossy()), TEXT);
+            }
+            shortcuts(f, h / 2 + 1, &[("Y", "Confirm"), ("Esc", "Back")]);
             footer(
                 f,
                 a,
-                "Y Confirm    Esc Back",
-                "Only the selected job is affected.",
+                "Y Confirm  Esc Back",
+                if matches!(action, Action::Cancel) {
+                    "Once cancelled, this job cannot resume."
+                } else {
+                    "Remove record only. Saved files stay."
+                },
             );
         }
         Mode::Filename => {
@@ -747,7 +766,7 @@ fn overlay(f: &mut Frame, a: &App) {
             let (note, keys) = if d.http {
                 (
                     format!(
-                        "{} segments  ·  SHA-256 {}",
+                        "{} segments · SHA-256 {}",
                         d.opts.segments,
                         if d.opts.sha256.is_some() {
                             "set"
@@ -755,12 +774,12 @@ fn overlay(f: &mut Frame, a: &App) {
                             "unset"
                         }
                     ),
-                    "Enter Queue   Ctrl+S SHA-256",
+                    "Enter Queue  Ctrl+S SHA-256",
                 )
             } else {
                 (
                     format!(
-                        "Discovery {}  ·  Seed {}",
+                        "Discovery {} · Seed {}",
                         if d.selection.is_some() {
                             "per indexer"
                         } else if d.opts.private {
@@ -771,7 +790,7 @@ fn overlay(f: &mut Frame, a: &App) {
                         if d.opts.seed { "on" } else { "off" }
                     ),
                     if d.selection.is_none() {
-                        "Enter Queue   Ctrl+P Private"
+                        "Enter Queue  Ctrl+P Private"
                     } else {
                         "Enter Queue"
                     },
@@ -811,7 +830,7 @@ fn overlay(f: &mut Frame, a: &App) {
                 _ => return,
             };
             field(f, a, 5, name, hint);
-            footer(f, a, "Enter Continue   Ctrl+U Clear", note);
+            footer(f, a, "Enter Continue  Ctrl+U Clear", note);
         }
     }
     if a.batch.is_some() {
@@ -820,7 +839,7 @@ fn overlay(f: &mut Frame, a: &App) {
             2,
             h - 2,
             w - 4,
-            &format!("{} added   ·   Esc Stop after current item", a.count),
+            &format!("{} added · Esc Stop after current item", a.count),
             CYAN,
         );
     }
