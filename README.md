@@ -4,9 +4,11 @@ MGL is a Rust library and command line client for resumable HTTP(S) and BitTorre
 
 ## Try the CLI
 
-Build with current stable Rust, a native C/C++ toolchain, CMake and Perl. Cargo builds bundled SQLite and TLS dependencies. From the repository root run the following commands.
+Build with current stable Rust, a native C/C++ toolchain, CMake and Perl. Cargo builds bundled SQLite and TLS dependencies. The development code is on `dev`. Clone that branch and build the CLI from source.
 
 ```sh
+git clone --branch dev https://github.com/Kaos599/mgl-engine.git
+cd mgl-engine
 cargo build --locked -p mgl-cli --release
 export PATH="$PWD/target/release:$PATH"
 export MGL_STATE_DIR="$HOME/.mgl"
@@ -46,11 +48,11 @@ mgl remove 2
 
 ## Embed in Rust
 
-Point a dependency at the `mgl-engine` crate. Pin a reviewed revision for deployments. No crate has been published by this project.
+Point a dependency at the `mgl-engine` crate. The example pins a reviewed revision. Commit the consumer’s Cargo.lock for reproducible application builds. To track ongoing development, replace the `rev` field with `branch = "dev"`. No crate has been published by this project.
 
 ```toml
 [dependencies]
-mgl-engine = { git = "https://github.com/Kaos599/mgl-engine", branch = "dev", default-features = false, features = ["http"] }
+mgl-engine = { git = "https://github.com/Kaos599/mgl-engine", rev = "4ee2b44a715e75e08721dee9e01b0f1341ae4b1a", default-features = false, features = ["http"] }
 tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
 ```
 
@@ -76,7 +78,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-The [independent client](examples/sdk/src/main.rs) handles both protocols. Run `python3 scripts/consumer.py` to build it in a fresh project without workspace patches and download from a local server. Add `--git` to test the current committed revision through Cargo’s Git dependency resolver. Generate API documentation using `cargo doc -p mgl-engine --all-features --no-deps --open`.
+The [independent client](examples/sdk/src/main.rs) handles both protocols. Run `python3 scripts/consumer.py` to build it in a fresh project without workspace patches and download from a local server. Add `--git` to test the current committed revision through Cargo’s Git dependency resolver. The [Linux integration lab](scripts/consumer_lab/README.md) also tests isolated clients, interrupted torrent recovery and seeding with a second BitTorrent implementation. Generate API documentation using `cargo doc -p mgl-engine --all-features --no-deps --open`.
 
 | Selectable feature | API and scope |
 | --- | --- |

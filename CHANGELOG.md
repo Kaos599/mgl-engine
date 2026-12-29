@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Consolidated bounded torrent metadata reads and reused decoded fields during transfer admission. Recorded release timings for local file stages and full transfers.
 - Fixed a race that could leave a torrent waiter asleep after the last piece completed. Added a Linux cross-client recovery check with a pinned libtorrent wheel.
 - Extracted Maglev v1.8 HTTP, BitTorrent, media and scheduler components into portable Rust crates.
 - Added an asynchronous job API, SQLite queue, structured events, exclusive foreground worker and standalone CLI.

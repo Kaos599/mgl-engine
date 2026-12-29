@@ -2,7 +2,7 @@
 
 **Disposition** — suitable for controlled standalone integration with trusted local storage. Keep production migration and promotion to main on hold. The engine can transfer files independently of the app. Device testing, sustained operation, external interoperability and first-start latency still require work.
 
-The integrated implementation is [05be8e4](https://github.com/Kaos599/mgl-engine/commit/05be8e4b35df42ac5e72a171aa32ea80e850a5a0). All 13 implementation and earlier evidence PRs passed checks before merging into dev. The source is [Maglev 1.8 final](https://github.com/Kaos599/Maglev/tree/de80a1dcf3865e2352f253a4783e006f95d6b5ea). The transfer revision is [7483394](https://github.com/Kaos599/mgl-engine/commit/7483394ca959d7e07204a920064e36c7c3625562). The scheduler follow-up is [dc7a126](https://github.com/Kaos599/mgl-engine/commit/dc7a12686153b617d88e0ae6fa8dd516dc13494f). HTTP admission under descriptor exhaustion was corrected in [7190a29](https://github.com/Kaos599/mgl-engine/commit/7190a290f86b999a3dff1b60ed038cc7104e62ae). All changes target dev. No changes were made to Maglev or main. No package or public release was published.
+The integrated engine is [4ee2b44](https://github.com/Kaos599/mgl-engine/commit/4ee2b44a715e75e08721dee9e01b0f1341ae4b1a). PRs #1 through #17 passed their applicable checks before merging into dev. PR #18 records the measurements and installation guidance. The source is [Maglev 1.8 final](https://github.com/Kaos599/Maglev/tree/de80a1dcf3865e2352f253a4783e006f95d6b5ea). The transfer revision is [7483394](https://github.com/Kaos599/mgl-engine/commit/7483394ca959d7e07204a920064e36c7c3625562). The scheduler follow-up is [dc7a126](https://github.com/Kaos599/mgl-engine/commit/dc7a12686153b617d88e0ae6fa8dd516dc13494f). HTTP admission under descriptor exhaustion was corrected in [7190a29](https://github.com/Kaos599/mgl-engine/commit/7190a290f86b999a3dff1b60ed038cc7104e62ae). All changes target dev. No changes were made to Maglev or main. No package or public release was published.
 
 ## 1. Implemented capabilities
 
@@ -25,19 +25,22 @@ Use the [README](README.md) for commands, [queue contract](docs/architecture/que
 | ---: | --- | --- |
 | 1 | [#3 Transfer drivers, durable worker, CLI and verification](https://github.com/Kaos599/mgl-engine/pull/3) | Critical scope, high integration risk. Includes upstream source, vendor changes, filesystem behavior and concurrency. Review protocol adapters, ownership and publication first. |
 | 2 | [#13 Peer exchange and local discovery](https://github.com/Kaos599/mgl-engine/pull/13) | High impact and risk. Filters addresses before transmission, honors withdrawals and tests tracker, DHT, PEX and web seed behavior. |
-| 3 | [#8 Bounded seeding](https://github.com/Kaos599/mgl-engine/pull/8) | High impact and risk. Changes job admission, automatic stopping and completion races. Review old-worker behavior and session-scoped counters. |
-| 4 | [#2 Transfer policies](https://github.com/Kaos599/mgl-engine/pull/2) | High impact, medium risk. Host observations and unit conversions affect scheduling, storage and network use. |
-| 5 | [#5 Worker completion latency](https://github.com/Kaos599/mgl-engine/pull/5) | High impact, medium concurrency risk. Waits on transfer tasks directly, preserves periodic progress checks and benchmarks against the PR base. |
-| 6 | [#6 HTTP checkpoint admission](https://github.com/Kaos599/mgl-engine/pull/6) | High impact, narrow risk. A new standalone transfer must acquire a saved identity before starting network I/O. |
-| 7 | [#12 Full volume and route change](https://github.com/Kaos599/mgl-engine/pull/12) | High impact, medium risk. Exposes storage causes to callers. Runs the worker unprivileged against a disposable filesystem and network. |
-| 8 | [#9 Mobile and ARM64 builds](https://github.com/Kaos599/mgl-engine/pull/9) | High impact, medium risk. Separates Android routing, changes an Apple socket dependency and checks mobile binaries. |
-| 9 | [#1 Workspace, media and subtitles](https://github.com/Kaos599/mgl-engine/pull/1) | Foundational, medium risk. Preserves GPL terms and extracts binary writers with byte-level tests. |
-| 10 | [#4 Feed rules and media discovery](https://github.com/Kaos599/mgl-engine/pull/4) | Optional, medium risk. Classification and title matching can influence automatic additions. The caller retains policy control. |
-| 11 | [#11 HTTP interoperability](https://github.com/Kaos599/mgl-engine/pull/11) | Medium impact, low risk. Exercises proxy and certificate scope with controlled origins. |
-| 12 | [#10 Offline restart measurements](https://github.com/Kaos599/mgl-engine/pull/10) | Medium impact, low risk. Adds a direct fork control and repeats the full payload check without peers. |
-| 13 | [#15 Independent consumer and peer labs](https://github.com/Kaos599/mgl-engine/pull/15) | Medium verification value, low operational risk. Adds optional external clients and a cross-client corruption and restart test. No runtime dependencies change. |
-| 14 | [#7 Verification record](https://github.com/Kaos599/mgl-engine/pull/7) | Low operational risk. Records measurements, migration gates, platform findings and reproduction instructions. |
-| 15 | [#14 Qualification update](https://github.com/Kaos599/mgl-engine/pull/14) | Low operational risk. Consolidates raw measurements, platform results, integration constraints and release gates. |
+| 3 | [#17 Torrent completion broadcasts](https://github.com/Kaos599/mgl-engine/pull/17) | High impact, medium concurrency risk. Registers the listener before checking state. Adds a deterministic timing regression and a Linux cross-client transfer job. |
+| 4 | [#8 Bounded seeding](https://github.com/Kaos599/mgl-engine/pull/8) | High impact and risk. Changes job admission, automatic stopping and completion races. Review old-worker behavior and session-scoped counters. |
+| 5 | [#2 Transfer policies](https://github.com/Kaos599/mgl-engine/pull/2) | High impact, medium risk. Host observations and unit conversions affect scheduling, storage and network use. |
+| 6 | [#5 Worker completion latency](https://github.com/Kaos599/mgl-engine/pull/5) | High impact, medium concurrency risk. Waits on transfer tasks directly, preserves periodic progress checks and benchmarks against the PR base. |
+| 7 | [#6 HTTP checkpoint admission](https://github.com/Kaos599/mgl-engine/pull/6) | High impact, narrow risk. A new standalone transfer must acquire a saved identity before starting network I/O. |
+| 8 | [#12 Full volume and route change](https://github.com/Kaos599/mgl-engine/pull/12) | High impact, medium risk. Exposes storage causes to callers. Runs the worker unprivileged against a disposable filesystem and network. |
+| 9 | [#16 Torrent startup](https://github.com/Kaos599/mgl-engine/pull/16) | Medium impact and risk. Changes bounded file reads and metainfo reuse, preserves sync barriers and adds release stage measurements. |
+| 10 | [#9 Mobile and ARM64 builds](https://github.com/Kaos599/mgl-engine/pull/9) | High impact, medium risk. Separates Android routing, changes an Apple socket dependency and checks mobile binaries. |
+| 11 | [#1 Workspace, media and subtitles](https://github.com/Kaos599/mgl-engine/pull/1) | Foundational, medium risk. Preserves GPL terms and extracts binary writers with byte-level tests. |
+| 12 | [#4 Feed rules and media discovery](https://github.com/Kaos599/mgl-engine/pull/4) | Optional, medium risk. Classification and title matching can influence automatic additions. The caller retains policy control. |
+| 13 | [#11 HTTP interoperability](https://github.com/Kaos599/mgl-engine/pull/11) | Medium impact, low risk. Exercises proxy and certificate scope with controlled origins. |
+| 14 | [#10 Offline restart measurements](https://github.com/Kaos599/mgl-engine/pull/10) | Medium impact, low risk. Adds a direct fork control and repeats the full payload check without peers. |
+| 15 | [#15 Independent consumer and peer labs](https://github.com/Kaos599/mgl-engine/pull/15) | Medium verification value, low operational risk. Adds optional external clients and a cross-client corruption and restart test. No runtime dependencies change. |
+| 16 | [#7 Verification record](https://github.com/Kaos599/mgl-engine/pull/7) | Low operational risk. Records measurements, migration gates, platform findings and reproduction instructions. |
+| 17 | [#14 Qualification update](https://github.com/Kaos599/mgl-engine/pull/14) | Low operational risk. Consolidates raw measurements, platform results, integration constraints and release gates. |
+| 18 | [#18 Integration report](https://github.com/Kaos599/mgl-engine/pull/18) | Low operational risk. Pins a public Git dependency, records performance and compatibility evidence and reconciles the fork inventory. |
 
 The media, policy and discovery PRs were merged into dev before the drivers. The transfer PR is large because it preserves original code, tests, formal models and vendor history together. Its commits separate the initial extraction from subsequent fixes. Future changes should keep protocol and workflow changes independently reviewable.
 
@@ -127,13 +130,53 @@ A separate [seeding change comparison](https://github.com/Kaos599/mgl-engine/act
 
 ### Combined Linux executable
 
-The [local optimized executable](benchmarks/linux/5aac934-release.json) was built with `cargo build --locked --offline --release -j3 -p mgl-cli` on Linux x86-64, rustc 1.101.0, AMD EPYC 9V74. Its 14,975,224 bytes include both protocols. It passed the separate-process magnet and seed-limit tests, verified 16 MiB after three forced exits in 302 ms and passed the proxy, file-size and descriptor checks. The unsigned development bundle includes corresponding source and checksums. The tested source tree and the integrated implementation differ only in Android CI and its two scripts. All Rust sources, dependencies and build settings match.
+The [earlier local optimized executable](benchmarks/linux/5aac934-release.json) was built with `cargo build --locked --offline --release -j3 -p mgl-cli` on Linux x86-64, rustc 1.101.0, AMD EPYC 9V74. Its 14,975,224 bytes include both protocols. It passed the separate-process magnet and seed-limit tests, verified 16 MiB after three forced exits in 302 ms and passed the proxy, file-size and descriptor checks. This build used the same Rust sources, dependencies and settings as 05be8e4, before the changes in PRs #16 and #17.
 
 Two seven-trial runs of the same binary on the shared development host measured median elapsed times of 211.3 and 197.6 ms for 16 MiB. That 6.5% difference occurred without a code or configuration change. The first run ranged from 149 to 556 ms. Three-second idle samples also varied substantially, including process startup and shutdown. A separate 60-second empty-worker run sampled 65 user and 16 system ticks at 100 Hz, about 1.35% of one CPU. An eight-second syscall sample showed wait operations and SQLite locking consistent with the worker’s 500 ms polling interval. These local observations are unsuitable as a release comparison against hosted runners.
 
+### Startup measurements after reusing torrent metadata
+
+[PR #16](https://github.com/Kaos599/mgl-engine/pull/16) moved each bounded local read to one blocking task and reused the decoded metadata for file checks and magnet web seeds. Both paths still validate files and publish the resume record before any payload write. The [Linux release run](https://github.com/Kaos599/mgl-engine/actions/runs/52539297109) at 6f2e9db used rustc 1.101.0.
+
+The [storage probe](benchmarks/torrent/stages-6f2e9db.json) alternated 12 pairs per layout on an AMD EPYC 9V45. It compared the earlier read and repeated decode with the updated operations within the same executable. Each sample created a new output directory, saved the resume record and loaded it back. Reads were warm. The layouts describe hypothetical payload lengths of 64 MiB and 16 GiB. Only metadata was read or written.
+
+| Median, µs | 5,199 bytes before | 5,199 bytes after | 1,310,805 bytes before | 1,310,805 bytes after |
+| --- | ---: | ---: | ---: | ---: |
+| Create directory and lock | 43.55 | 45.24 | 70.27 | 67.16 |
+| Read | 182.98 | 19.98 | 500.55 | 69.09 |
+| Decode and validate | 12.73 | 10.19 | 1,224.29 | 618.35 |
+| Save and sync | 531.68 | 492.06 | 12,361.42 | 13,337.85 |
+| Total measured stages | 766.38 | 577.96 | 14,151.79 | 14,119.57 |
+
+The smaller record took 24.6% less time overall. The 16 GiB layout improved by only 0.23% because the unchanged save path ran 7.9% slower in the updated group. Save and sync accounted for a median 87% and 95% of the two updated workloads. Timing the stages independently explains why eliminating duplicate work has limited impact when writes dominate. Stage medians need not add to the median total.
+
+The [separate peer test](benchmarks/torrent/release-6f2e9db.json) used nine rotating rounds of verified 64 MiB TCP transfers on the same runner. The extracted protocol and adapter both completed within 1% of Maglev for throughput and verified restart. Fresh initialization through the adapter took 0.816 ms longer than the baseline. The storage probe excludes session creation, peer discovery and the protocol’s piece checks. Its results cannot apportion all of the end-to-end gap.
+
+| Median | Maglev 1.8 | Extracted protocol | MGL adapter |
+| --- | ---: | ---: | ---: |
+| Fresh initialization, ms | 0.438 | 0.452 | 1.254 |
+| Verified transfer, MiB/s | 260.94 | 261.32 | 261.80 |
+| Restart through verification, ms | 36.020 | 36.140 | 36.086 |
+| CPU including seed, s | 0.593 | 0.586 | 0.577 |
+| Peak RSS, KiB | 143,312 | 143,552 | 143,744 |
+| Stripped fixture bytes | 10,773,248 | 10,767,240 | 11,010,856 |
+
+The [HTTP comparison](benchmarks/http/results/release-6f2e9db.json) on an EPYC 7763 showed a 20.25% difference in pooled medians over 12 pairs of four-segment 128 MiB transfers. The raw samples formed two distinct groups. Splitting by execution order after the warm-up produced the following results.
+
+| HTTP throughput, MiB/s | Maglev 1.8 | MGL |
+| --- | ---: | ---: |
+| Median of all trials | 536.12 | 644.68 |
+| Median when first in a pair | 644.75 | 646.66 |
+| Median when second in a pair | 533.29 | 539.41 |
+| Total bytes divided by total timed seconds | 577.01 | 595.60 |
+
+The order-matched differences were +0.30% and +1.15%. Total rate differed by +3.22%. The pooled median is sensitive to the split between fast and slow runs. This experiment supports similar throughput without establishing a 20% speedup. Median process CPU was 174.15 versus 175.61 ms, response start was 6.56 versus 6.35 ms, and both used 34,404 KiB peak RSS and 262,224 write blocks.
+
+On the separate [candidate runner](benchmarks/linux/6f2e9db-resources.json), seven 16 MiB CLI trials took a median 93.78 ms and 39.62 ms of CPU. The binary occupied 15,008,128 bytes. [Recovery](benchmarks/linux/6f2e9db-recovery.json) took 109.16 ms after two kills. The [10,000-job queue](benchmarks/linux/6f2e9db-queue.json) took 8.164 s to populate, 9.727 ms to list and 10.746 ms to reopen and query. These measurements precede the completion notification correction in PR #17.
+
 ## 5. Platform compatibility
 
-See [the integrated portability matrix](https://github.com/Kaos599/mgl-engine/actions/runs/52533395882) and [host requirements](docs/architecture/platforms.md). Desktop coverage consists of native binaries, queue tests, torrent fixtures and standalone HTTP. Linux additionally runs the imported HTTP suite. The full black-box HTTP process lab runs on Linux x86-64.
+See [the original integrated portability matrix](https://github.com/Kaos599/mgl-engine/actions/runs/52533395882) and [host requirements](docs/architecture/platforms.md). Desktop coverage consists of native binaries, queue tests, torrent fixtures and standalone HTTP. Linux additionally runs the imported HTTP suite. The full black-box HTTP process lab runs on Linux x86-64.
 
 | Target | Evidence | Remaining boundary |
 | --- | --- | --- |
@@ -197,15 +240,29 @@ The test investigation also found several assumptions about machine timing. Test
 
 ### Independent consumers and recovery with libtorrent
 
-The [test guide](https://github.com/Kaos599/mgl-engine/blob/14b8eeb36de491ca5d8f070e98e7b27fe84e7624/scripts/consumer_lab/README.md) and [raw results](benchmarks/linux/05be8e4-consumers.json) cover independent Git consumers of 05be8e4 on Linux x86-64. All three used new Cargo roots and lockfiles without inherited patches. The direct HTTP and HTTP-only queue clients each matched 16,777,317 bytes from a Python origin after one probe and four contiguous requests. Only the queue client needed SQLite. Neither included the torrent stack. The torrent-only queue client received 1,048,913 bytes across 17 pieces from a local TCP seed. It verified the payload offline after reopening, detected a byte change without modifying the file and verified the restored data.
+The [test guide](scripts/consumer_lab/README.md) and [raw results](benchmarks/linux/05be8e4-consumers.json) cover independent local Git consumers of 05be8e4 on Linux x86-64. All three used new Cargo roots and lockfiles without inherited patches. The direct HTTP and HTTP-only queue clients each matched 16,777,317 bytes from a Python origin after one probe and four contiguous requests. Only the queue client needed SQLite. Neither included the torrent stack. The torrent-only queue client received 1,048,913 bytes across 17 pieces from a local TCP seed. It verified the payload offline after reopening, detected a byte change without modifying the file and verified the restored data.
 
 Three separate trials paired the optimized CLI with libtorrent-rasterbar 2.0.16. Each killed the worker during an 8,388,721-byte magnet download and removed the original seed. The fixture counted intact pieces on disk, damaged one 128 KiB piece and restarted the worker. The replacement supplied exactly the missing and damaged bytes in each trial. The recovered worker then served the whole payload to a third libtorrent session with both source torrents removed. The receiver matched every byte. MGL stopped at the configured 1:1 ratio and passed offline verification.
 
-These results cover process restart with an alternate seed on one host. They leave live peer handoff and physical power loss open. GitHub declined to start the [post-merge checks](https://github.com/Kaos599/mgl-engine/actions/runs/52534922822), [first report checks](https://github.com/Kaos599/mgl-engine/actions/runs/52535090647) and [new lab matrix](https://github.com/Kaos599/mgl-engine/actions/runs/52537395035) because of an account billing or spending-limit issue. The successful platform matrix above covered the integrated engine. The later lab and report have local verification only.
+These results cover process restart with an alternate seed on one host. They leave live peer handoff and physical power loss open. After the repository became public, GitHub ran the previously blocked [dev checks](https://github.com/Kaos599/mgl-engine/actions/runs/52534922822), [report checks](https://github.com/Kaos599/mgl-engine/actions/runs/52537600223), [consumer checks](https://github.com/Kaos599/mgl-engine/actions/runs/52537394994) and [platform matrix](https://github.com/Kaos599/mgl-engine/actions/runs/52537395035). All four runs passed. The original client experiments used local Git URLs.
+
+A separate Rust 2021 application resolved all three MGL packages from the public HTTPS Git URL at 05be8e4 with no GitHub credentials, inherited Git configuration, workspace patches, existing lockfile or Git cache. It reused the Cargo registry cache and host HTTPS proxy. It requested only the HTTP feature, closed and reopened the queue before processing and again before verification. The loopback origin and client agreed on all 16,777,317 bytes after a probe and four contiguous ranges. The HTTPS fetch tested access to the public repository. The payload came from a local HTTP server. A new anonymous HTTPS resolution also pinned the three MGL packages at 4ee2b44, the revision in the README.
+
+### Completion and integration checks
+
+A review of the startup path found a separate race in the original waiters. A final piece could arrive after the state read and before creation of the notification future. A direct caller could then wait indefinitely. The updated implementation subscribes before reading managed or live state. The [deterministic regression](crates/mgl-torrent/tests/notify.rs) reproduced the missing broadcast with the old ordering. It passed with the new ordering, including a check that a later waiter still waits for the next broadcast.
+
+The [startup matrix](https://github.com/Kaos599/mgl-engine/actions/runs/52539297039) and [notification matrix](https://github.com/Kaos599/mgl-engine/actions/runs/52540191950) repeated the platform checks. The latter ran the independent libtorrent repair and ratio test on [Linux x86-64](https://github.com/Kaos599/mgl-engine/actions/runs/52540191950/job/162555707460) with CPython 3.12 and a hash-pinned wheel. These runs covered each feature branch. The [post-merge checks](https://github.com/Kaos599/mgl-engine/actions/runs/52541915425) passed on 4ee2b44. Its entire Git tree matched the local merge used for the combined Linux torrent suite.
+
+The combined Linux x86-64 suite passed 27 torrent unit tests and 15 integration tests. The separate timing probe is opt-in. The worker, torrent and private-discovery TLC suites reproduced all 31 expected outcomes. These models check specified state transitions. The notification ordering is covered by the deterministic Rust regression.
+
+The [optimized Linux CLI](benchmarks/linux/4ee2b44-verification.json) weighed 14,958,072 bytes. The local build tree contained the same workspace manifests, lockfile, vendor tree and production Rust code as 4ee2b44. Two runs each verified a 16 MiB HTTP transfer after three worker kills, recovered after file size and descriptor exhaustion, checked proxy and TLS behavior, completed the libtorrent repair and upload test and exercised eight hold cycles. Each of the two replacement seeds sent exactly the missing and damaged bytes.
+
+The first three-kill recovery took 2.029 seconds, compared with 0.302 seconds in an earlier run. To investigate, the two binaries repeated the same scenario in six alternating pairs during a separate client build. All 12 payloads verified. The older binary ranged from 0.204 to 2.040 seconds with a 0.899-second median. The updated binary ranged from 0.253 to 0.854 seconds with a 0.531-second median. The slowdown did not repeat under paired conditions. Shared storage and build activity limit the usefulness of the absolute times.
 
 ## 8. Open limitations
 
-- The relative torrent startup penalty remains unresolved. Repeat on matched machines, including restart with existing data. No long-term performance or WAN parity claim is supported.
+- Fresh initialization retained 0.816 ms of overhead in the latest paired run. Preserve durable resume publication when testing further optimizations. No long-term performance or WAN parity claim is supported.
 - Network holds are asynchronous. A host must supply metering, route and battery observations. Use OS policy for hard network isolation. The host supplies Android network handles. Seed limits apply per transfer invocation, so pause, configuration changes and restart can reset accounting. Host retry jobs and global statistics history remain separate.
 - Extend the isolated tracker, PEX and DHT fixtures to multi-host networks and test external HTTPS web seeds, proxy chains and live providers. Current coverage combines extracted code and local fixtures. No public swarm or paid provider account was needed.
 - SQLite and torrent metadata can contain plaintext credentials. Use a private local account and [data-handling guidance](SECURITY.md). No shared state on network drives. Short-name aliases, external writers, case-insensitive Linux and Android volumes and physical hot removal require further deployment checks.
@@ -229,4 +286,4 @@ The Rust API and CLI can support a controlled desktop pilot with a private state
 2. Pilot on desktop with bounded queues and supported volumes. Collect startup, throughput, verification latency, cancellation and disk error data without storing secret URLs in logs.
 3. Finish the [promotion gates](ROADMAP.md) with dedicated performance runners, long fault runs and controlled multi-host interoperability. Re-review any changes to persistence, authentication or ownership.
 4. Bring up the Android service and validate device behavior independently. Only then test migration from copies of existing state.
-5. Review licences, notices, semver and upgrade contracts. Use the candidate workflow to build, test, checksum and retain private artifacts. Request explicit approval for main. Publishing a release or package requires separate authorization.
+5. Review licences, notices, semver and upgrade contracts. Use the candidate workflow to build, test, checksum and retain workflow artifacts. Artifacts in a public repository may be downloaded by readers. Keep private inputs and credentials out of them. Request explicit approval for main. Publishing a release or package requires separate authorization.

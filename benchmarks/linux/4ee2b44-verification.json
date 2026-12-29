@@ -1,0 +1,250 @@
+{
+  "revision": "4ee2b44a715e75e08721dee9e01b0f1341ae4b1a",
+  "build_tree": "9600c4016b16cb66d38f8ff71b354c53c9d22538",
+  "platform": "Linux x86-64",
+  "rustc": "1.101.0",
+  "build": "cargo build --locked --offline -j2 --release -p mgl-cli",
+  "binary_bytes": 14958072,
+  "sha256": "57703b38ea9e4f1049798dfe6e26a524ac5fec263ea8b66b3a7bdab1940df8bb",
+  "tests": [
+    "python3 scripts/reliability.py target/release/mgl --rounds 3",
+    "python3 scripts/resource_limits.py target/release/mgl",
+    "python3 scripts/http_interop.py target/release/mgl",
+    "python3 scripts/independent_peer.py target/release/mgl",
+    "python3 scripts/soak.py target/release/mgl --cycles 8"
+  ],
+  "results": [
+    {
+      "reliability": {
+        "bytes": 16777216,
+        "kills": 3,
+        "requests": 16,
+        "recovery_to_completion_s": 2.0288495879995025,
+        "sha256": "341aacac661ccb210720bedaa9ead5d668fe5ea41a73532fc147c71e34040df1"
+      },
+      "resource_limits": [
+        {
+          "limit": "--fsize=4194304",
+          "returncode": -25,
+          "state": "running",
+          "error": null,
+          "recovered_seconds": 1.989590450999458
+        },
+        {
+          "limit": "--nofile=12",
+          "returncode": 1,
+          "state": "failed",
+          "error": "STORAGE_UNAVAILABLE",
+          "recovered_seconds": 0.5856997360006062
+        }
+      ],
+      "http_interop": {
+        "proxy_requests": 12,
+        "ranges": 3,
+        "direct_requests": 4,
+        "tls_alerts": [
+          "SSLV3_ALERT_CERTIFICATE_UNKNOWN"
+        ],
+        "sha256": "50b7b954a50170c7e5cecacce3b622802f03e6db7ca7ab6d631eacea1eb0a93d"
+      },
+      "independent_peer": {
+        "libtorrent": "2.0.16.0",
+        "bytes": 8388721,
+        "sha256": "01d0c017bd6af4c9e3ea4a1de5472377919c57be0aef33285872144e7f25a419",
+        "observed_before_kill": 1048689,
+        "intact_before_damage": 1310833,
+        "damaged_offset": 0,
+        "piece_bytes": 131072,
+        "required_bytes": 7208960,
+        "replacement_payload_bytes": 7208960,
+        "mgl_uploaded": 8388721,
+        "verified": true,
+        "seed_ratio_limit": 1
+      },
+      "soak": {
+        "cycles": 8,
+        "seconds": 25.480926460000774,
+        "requests": 20,
+        "completed": 4,
+        "cancelled": 4
+      }
+    },
+    {
+      "reliability": {
+        "bytes": 16777216,
+        "kills": 3,
+        "requests": 16,
+        "recovery_to_completion_s": 0.9041465330010396,
+        "sha256": "341aacac661ccb210720bedaa9ead5d668fe5ea41a73532fc147c71e34040df1"
+      },
+      "resource_limits": [
+        {
+          "limit": "--fsize=4194304",
+          "returncode": -25,
+          "state": "running",
+          "error": null,
+          "recovered_seconds": 2.2396789670001453
+        },
+        {
+          "limit": "--nofile=12",
+          "returncode": 1,
+          "state": "failed",
+          "error": "STORAGE_UNAVAILABLE",
+          "recovered_seconds": 0.8401144220006245
+        }
+      ],
+      "http_interop": {
+        "proxy_requests": 12,
+        "ranges": 3,
+        "direct_requests": 4,
+        "tls_alerts": [
+          "SSLV3_ALERT_CERTIFICATE_UNKNOWN"
+        ],
+        "sha256": "50b7b954a50170c7e5cecacce3b622802f03e6db7ca7ab6d631eacea1eb0a93d"
+      },
+      "independent_peer": {
+        "libtorrent": "2.0.16.0",
+        "bytes": 8388721,
+        "sha256": "01d0c017bd6af4c9e3ea4a1de5472377919c57be0aef33285872144e7f25a419",
+        "observed_before_kill": 1441905,
+        "intact_before_damage": 1441905,
+        "damaged_offset": 0,
+        "piece_bytes": 131072,
+        "required_bytes": 7077888,
+        "replacement_payload_bytes": 7077888,
+        "mgl_uploaded": 8388721,
+        "verified": true,
+        "seed_ratio_limit": 1
+      },
+      "soak": {
+        "cycles": 8,
+        "seconds": 16.82374844200058,
+        "requests": 20,
+        "completed": 4,
+        "cancelled": 4
+      }
+    }
+  ],
+  "timings": {
+    "fixture": "python3 scripts/reliability.py <binary> --rounds 3",
+    "conditions": "Linux x86-64, six alternating pairs on a shared build host, concurrent external client build. Timed from spawning the replacement process through worker completion. Integrity rechecked after timing.",
+    "executables": {
+      "previous": "f5ef04f1fc886a9e52b4ee2f3ba1e822318bbc9815c5989a4a0ee9881ba4f4c9",
+      "updated": "57703b38ea9e4f1049798dfe6e26a524ac5fec263ea8b66b3a7bdab1940df8bb"
+    },
+    "medians": {
+      "previous": 0.8993329980003182,
+      "updated": 0.531365851499686
+    },
+    "samples": [
+      {
+        "pair": 1,
+        "label": "previous",
+        "bytes": 16777216,
+        "kills": 3,
+        "requests": 14,
+        "recovery_to_completion_s": 1.5835178060006,
+        "sha256": "341aacac661ccb210720bedaa9ead5d668fe5ea41a73532fc147c71e34040df1"
+      },
+      {
+        "pair": 1,
+        "label": "updated",
+        "bytes": 16777216,
+        "kills": 3,
+        "requests": 12,
+        "recovery_to_completion_s": 0.5067767350010399,
+        "sha256": "341aacac661ccb210720bedaa9ead5d668fe5ea41a73532fc147c71e34040df1"
+      },
+      {
+        "pair": 2,
+        "label": "updated",
+        "bytes": 16777216,
+        "kills": 3,
+        "requests": 16,
+        "recovery_to_completion_s": 0.30946403900088626,
+        "sha256": "341aacac661ccb210720bedaa9ead5d668fe5ea41a73532fc147c71e34040df1"
+      },
+      {
+        "pair": 2,
+        "label": "previous",
+        "bytes": 16777216,
+        "kills": 3,
+        "requests": 16,
+        "recovery_to_completion_s": 0.6278906569987157,
+        "sha256": "341aacac661ccb210720bedaa9ead5d668fe5ea41a73532fc147c71e34040df1"
+      },
+      {
+        "pair": 3,
+        "label": "previous",
+        "bytes": 16777216,
+        "kills": 3,
+        "requests": 16,
+        "recovery_to_completion_s": 0.2043388900001446,
+        "sha256": "341aacac661ccb210720bedaa9ead5d668fe5ea41a73532fc147c71e34040df1"
+      },
+      {
+        "pair": 3,
+        "label": "updated",
+        "bytes": 16777216,
+        "kills": 3,
+        "requests": 16,
+        "recovery_to_completion_s": 0.555954967998332,
+        "sha256": "341aacac661ccb210720bedaa9ead5d668fe5ea41a73532fc147c71e34040df1"
+      },
+      {
+        "pair": 4,
+        "label": "updated",
+        "bytes": 16777216,
+        "kills": 3,
+        "requests": 16,
+        "recovery_to_completion_s": 0.25264220099961676,
+        "sha256": "341aacac661ccb210720bedaa9ead5d668fe5ea41a73532fc147c71e34040df1"
+      },
+      {
+        "pair": 4,
+        "label": "previous",
+        "bytes": 16777216,
+        "kills": 3,
+        "requests": 16,
+        "recovery_to_completion_s": 0.7979661030003626,
+        "sha256": "341aacac661ccb210720bedaa9ead5d668fe5ea41a73532fc147c71e34040df1"
+      },
+      {
+        "pair": 5,
+        "label": "previous",
+        "bytes": 16777216,
+        "kills": 3,
+        "requests": 16,
+        "recovery_to_completion_s": 2.0400030040000274,
+        "sha256": "341aacac661ccb210720bedaa9ead5d668fe5ea41a73532fc147c71e34040df1"
+      },
+      {
+        "pair": 5,
+        "label": "updated",
+        "bytes": 16777216,
+        "kills": 3,
+        "requests": 16,
+        "recovery_to_completion_s": 0.6499479369995242,
+        "sha256": "341aacac661ccb210720bedaa9ead5d668fe5ea41a73532fc147c71e34040df1"
+      },
+      {
+        "pair": 6,
+        "label": "updated",
+        "bytes": 16777216,
+        "kills": 3,
+        "requests": 16,
+        "recovery_to_completion_s": 0.854290419998506,
+        "sha256": "341aacac661ccb210720bedaa9ead5d668fe5ea41a73532fc147c71e34040df1"
+      },
+      {
+        "pair": 6,
+        "label": "previous",
+        "bytes": 16777216,
+        "kills": 3,
+        "requests": 16,
+        "recovery_to_completion_s": 1.0006998930002737,
+        "sha256": "341aacac661ccb210720bedaa9ead5d668fe5ea41a73532fc147c71e34040df1"
+      }
+    ]
+  }
+}

@@ -51,8 +51,14 @@ The Linux x86-64 development comparison used 7483394 and dc7a126. The [first six
 
 ## Combined executable check
 
-[Local release observations](linux/5aac934-release.json) use tree 5aac93428c2f4bb97db777387aaa9e9c1c30a500, the same Rust sources as the bundled CLI. The build used three Cargo jobs. Repeat the seven-trial measurement twice with the identical release binary. The additional idle probe starts `mgl --json --state-dir <empty-private-directory> run --watch` and records fields 14 and 15 from /proc/PID/stat at 1, 3, 10, 30 and 60 seconds before sending SIGTERM. Convert ticks using `getconf CLK_TCK`. The [debug measurements](linux/5aac934-combined.json) and [extended policy run](linux/abf13be-soak.json) are separate reliability checks.
+[Local release observations](linux/5aac934-release.json) use tree 5aac93428c2f4bb97db777387aaa9e9c1c30a500, the Rust sources used at 05be8e4. The build used three Cargo jobs. Repeat the seven-trial measurement twice with the identical release binary. The additional idle probe starts `mgl --json --state-dir <empty-private-directory> run --watch` and records fields 14 and 15 from /proc/PID/stat at 1, 3, 10, 30 and 60 seconds before sending SIGTERM. Convert ticks using `getconf CLK_TCK`. The [debug measurements](linux/5aac934-combined.json) and [extended policy run](linux/abf13be-soak.json) are separate reliability checks.
 
 ## Independent consumers
 
 The [Linux qualification data](linux/05be8e4-consumers.json) records three client checks and three cross-client repair trials. Run the commands in the [lab guide](https://github.com/Kaos599/mgl-engine/blob/14b8eeb36de491ca5d8f070e98e7b27fe84e7624/scripts/consumer_lab/README.md). These are functional checks. The transfer limit and forced termination make them unsuitable for timing comparisons.
+
+## Optimized startup comparison
+
+The [qualification run](https://github.com/Kaos599/mgl-engine/actions/runs/52539297109) at 6f2e9db includes [HTTP pairs](http/results/release-6f2e9db.json), [torrent rounds](torrent/release-6f2e9db.json), [metadata stages](torrent/stages-6f2e9db.json), [CLI resources](linux/6f2e9db-resources.json), [recovery](linux/6f2e9db-recovery.json) and [queue operations](linux/6f2e9db-queue.json). For the HTTP order analysis use zero-based even samples as the first position for MGL and odd samples as the first position for Maglev. The driver discards the initial warm-up pair. For aggregate rate divide 1,536 MiB by the sum of the 12 timed seconds per implementation. For storage, group by piece count and the previous-path flag, then report the median of each field. Calculate the save fraction separately for each observation before taking its median.
+
+The [4ee2b44 verification record](linux/4ee2b44-verification.json) contains commands and observations for two runs of the Linux recovery labs and six alternating pairs of forced-exit trials. The comparison used the binaries identified by SHA-256 in the 05be8e4 consumer record and the 4ee2b44 verification record. Run the pinned [independent peer fixture](../scripts/consumer_lab/README.md) using a CPython 3.12 environment on Linux x86-64.
