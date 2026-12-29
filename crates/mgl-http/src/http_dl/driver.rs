@@ -2750,3 +2750,6 @@ mod sort_tests;
 
 #[cfg(all(test, unix))]
 mod share_tests;
+
+#[cfg(all(test, target_os = "linux"))]
+mod tls_tests;
