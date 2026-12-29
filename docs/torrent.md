@@ -30,7 +30,7 @@ All rqbit crates are Apache-2.0. The uTP transport is version 0.7.0 and the othe
 | librqbit-tracker-comms | 3753f7f7a0dd00cf9fb088d2ba203c7e4df93028f922b5da5ac42e14cdf9b2e7 |
 | librqbit-utp | 4f3bfdc73944bc76cab24d5690a98816770040a654c449edf5ff2b9ba22626aa |
 
-* The four registry protocol crates import the patched core by path. This keeps downstream Cargo applications on one copy of core even when the host ignores dependency-level Cargo patches. Their Rust sources are unchanged. Maglev's web UI and optional server features remain disabled.
+* The four registry protocol crates import the patched core by path. This keeps downstream Cargo applications on one copy of core even when the host ignores dependency-level Cargo patches. Their Rust sources are unchanged. The DHT manifest enables only UTC time and serialization in chrono, avoiding the unused local-time database and its Android system-properties dependency. Maglev's web UI and optional server features remain disabled.
 * The registry uTP transport is also linked by path. Its build manifest requires ringbuf 0.5.2 or later in the 0.5 series to resolve [RUSTSEC-2026-0293](https://rustsec.org/advisories/RUSTSEC-2026-0293.html). The workspace locks 0.5.3. Its original Cargo.toml.orig and Apache-2.0 notice are retained.
 * MGL adds the sequential option in session.rs, torrent_state/mod.rs, torrent_state/initializing.rs and chunk_tracker.rs. The Maglev app originally stored this setting without an independent piece-order toggle.
 * The core length calculations reject zero piece size, overflowing file totals and unrepresentable chunk counts. The adapter additionally checks piece hash count, output paths, conflicting file sizes, existing links and index selection.
