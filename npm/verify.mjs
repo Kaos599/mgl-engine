@@ -148,9 +148,20 @@ async function test(manager, prefix, args) {
   assert.ok(read('README.md').includes('npm install -g --ignore-scripts ./' + filename));
   assert.ok(read('README.md').includes('bun add -g --ignore-scripts ./' + filename));
   if (build.revision) {
-    assert.match(read('THIRD_PARTY.txt'), /rqbit/);
+    const notices = read('THIRD_PARTY.txt');
+    assert.match(notices, /rqbit/);
+    assert.match(notices, /Copyright \(c\) 2023 Andreas Fuchs/);
+    assert.match(notices, /Copyright \(c\) 2022 Matias Rodriguez/);
+    if (build.target.endsWith('-musl')) assert.match(notices, /Rich Felker/);
+    assert.match(build.revision, /^[a-f0-9]{40}$/);
+    assert.match(read('NOTICE'), /GPL-3.0-only/);
     const tar = windows ? join(env.SystemRoot, 'System32', 'tar.exe') : 'tar';
     const paths = execFileSync(tar, ['tzf', 'source.tar.gz'], { ...options, cwd: pkg }).split(/\r?\n/);
+    const deps = execFileSync(tar, ['tf', 'dependencies.tar'], { ...options, cwd: pkg }).split(/\r?\n/);
+    assert.ok(deps.includes('rust/COPYRIGHT-library.html'));
+    assert.ok(deps.includes('rust/licenses/Apache-2.0.txt'));
+    assert.ok(deps.some(p => p.startsWith('crates/ratatui-')));
+    assert.ok(deps.some(p => p.startsWith('crates/aws-lc-sys-')));
     for (const file of ['Cargo.lock', 'crates/mgl-cli/src/main.rs', 'npm/pack.mjs']) {
       assert.ok(paths.includes('mgl-engine/' + file), 'Missing ' + file);
     }

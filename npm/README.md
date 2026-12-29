@@ -1,5 +1,7 @@
 # Maglev · native terminal download manager
 
+Maglev Engine is the Rust download core behind [Maglev](https://github.com/Kaos599/Maglev). Anyone can [build applications with it](https://github.com/Kaos599/mgl-engine/tree/dev#embed-in-rust) under GPL-3.0-only.
+
 Search torrent indexes, queue magnet links and resume HTTP or HTTPS downloads
 from the same terminal. Maglev gives you an interactive Rust TUI and a JSON
 command line for scripting. Use built-in indexers or connect Jackett and
@@ -32,7 +34,7 @@ For a local project install, omit `-g` and run `./node_modules/.bin/maglev`.
 
 Run `maglev` to open the terminal interface. Search for a title or paste
 an HTTP(S) URL, magnet link or local `.torrent` path. Review the suggested
-name before confirming. Select indexers before searching. Only download
+name before confirming. Use F2 to review indexers before searching and F1 for keyboard help. Only download
 content you have permission to use.
 
 ```sh

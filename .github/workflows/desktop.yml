@@ -47,6 +47,7 @@ jobs:
         shell: bash
         run: |
           rustc -Vv
+          cargo fetch --locked --target "$TARGET"
           cargo build --locked --release --target "$TARGET" -p mgl-cli
       - uses: actions/setup-node@v6
         with:
@@ -56,7 +57,8 @@ jobs:
         with:
           python-version: '3.12'
       - uses: oven-sh/setup-bun@v2
-      - name: Stage and test both global installs
+      - name: Inspect runtime dependencies
+        timeout-minutes: 3
         shell: bash
         run: |
           set -euo pipefail
@@ -76,12 +78,34 @@ jobs:
               llvm-readobj --coff-imports "$bin" > target/runtime.txt
               if grep -iE 'Name: (vcruntime|msvcp|libgcc|libwinpthread)' target/runtime.txt; then exit 1; fi ;;
           esac
+      - name: Stage sources and native package
+        timeout-minutes: 5
+        shell: bash
+        run: |
+          set -euo pipefail
+          exe=maglev
+          if [[ "$RUNNER_OS" == Windows ]]; then exe=maglev.exe; fi
+          bin="target/$TARGET/release/$exe"
           npm --version
           bun --version
           node npm/pack.mjs --binary "$PACKAGE=$bin"
+      - name: Test both global installs and dry-run the package
+        timeout-minutes: 6
+        shell: bash
+        run: |
+          set -euo pipefail
+          exe=maglev
+          if [[ "$RUNNER_OS" == Windows ]]; then exe=maglev.exe; fi
+          bin="target/$TARGET/release/$exe"
           node npm/verify.mjs npm/dist/*.tgz
+          npm publish --offline --dry-run --ignore-scripts --access public ./npm/dist/*.tgz
           mkdir target/verified
-          cp "$bin" target/runtime.txt target/contract.json npm/dist/*.tgz target/verified/
+          cp "$bin" target/runtime.txt target/contract.json npm/dist/*.tgz LICENSE target/verified/
+          cd target/verified
+          tar -xOf ./*.tgz package/NOTICE > NOTICE
+          tar -xOf ./*.tgz package/BUILD.json > BUILD.json
+          tar -xOf ./*.tgz package/README.md > README.md
+          python -c 'import hashlib, pathlib; [print(hashlib.file_digest(p.open("rb"), "sha256").hexdigest(), " "+p.name) for p in sorted(pathlib.Path().iterdir()) if p.name != "SHA256SUMS"]' | tee SHA256SUMS
       - name: Terminal flows
         if: runner.os != 'Windows'
         run: MGL_BIN="target/$TARGET/release/maglev" python3 scripts/terminal_test.py

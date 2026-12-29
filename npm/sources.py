@@ -33,7 +33,7 @@ def collect(stage, target):
     lock = tomllib.loads((ROOT / "Cargo.lock").read_text(encoding="utf-8"))
     hashes = {(p["name"], p["version"]): p["checksum"]
               for p in lock["package"] if "checksum" in p}
-    lines = ["Maglev CLI dependencies for " + target + " (including build tools).",
+    lines = ["Maglev CLI dependencies for " + target + " (including build tools and workspace feature overlap).",
              "See NOTICE for modifications and source locations.", run("rustc", "-Vv")]
     rust = Path(run("rustc", "--print", "sysroot")) / "share/doc/rust"
     if not (rust / "licenses/Apache-2.0.txt").exists():

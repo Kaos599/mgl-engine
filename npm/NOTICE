@@ -16,6 +16,6 @@ Rust standard library notices and license texts. Each .crate is a gzipped
 tar of the corresponding sources including nested third-party notices.
 THIRD_PARTY.txt lists components and credits. Consult npm/PACKAGING.md for
 rebuilding or relinking and npm/licenses for supplementary attributions.
-The MPL-2.0 terms for option-ext remain unchanged. Find the covered source
-in dependencies.tar under crates/option-ext-0.2.0.crate.
+For targets using option-ext, its MPL-2.0 terms remain unchanged. The
+covered source is in dependencies.tar under crates/option-ext-0.2.0.crate.
 Keep these materials available with every copy of the executable.
