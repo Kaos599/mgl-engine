@@ -39,18 +39,20 @@ A successful metadata resolution creates an atomically installed `.mgl.resume` f
 
 ## Provenance and adaptations
 
-All rqbit crates are Apache-2.0. The uTP transport is version 0.7.0 and the others are 9.1.0. License files are included. The two Maglev forks and Maglev's rustls-platform-verifier replacement are copied from the tagged source. Registry archives are pinned below by SHA-256.
+All rqbit crates are Apache-2.0. The uTP transport and dual-stack socket helper are version 0.7.0. The other rqbit crates are 9.1.0. License files are included. The two Maglev forks and Maglev's rustls-platform-verifier replacement are copied from the tagged source. Registry archives are pinned below by SHA-256.
 
 | Crate | Archive checksum |
 | --- | --- |
 | librqbit | 4e35a06e481e854f69141928d067406397b3ad7a47bfdc095bc31325f44f5d13 |
 | librqbit-core | af3d5c9eec46a17b87123cee6280126056590143dd1bda7743681297e27737eb |
 | librqbit-dht | 558e74c5bcbb270fc19e1cf0517c26ed132f96c29b43b41f5ec5ce22470393a3 |
+| librqbit-dualstack-sockets | f7189f1ff66ca75055137a38b062ba7df9691d071b7172e5090997c62eb4b4de |
 | librqbit-lsd | 0a4c9f1c24581f11813f3ad2a45620be83c01a00f3f99bfc2126c204b523d980 |
 | librqbit-peer-protocol | 88b018302dbb1d053dfe34aca20b200e9c434d2bc8ea27e41875771bd31008ef |
 | librqbit-tracker-comms | 3753f7f7a0dd00cf9fb088d2ba203c7e4df93028f922b5da5ac42e14cdf9b2e7 |
 | librqbit-utp | 4f3bfdc73944bc76cab24d5690a98816770040a654c449edf5ff2b9ba22626aa |
 
+* The [Apple socket patch](../vendor/librqbit-dualstack-sockets/MGL_PATCH.md) selects interface-index binding on iOS. The [workspace override](architecture/platforms.md) must also be declared by an iOS consumer.
 * The four registry protocol crates import the patched core by path. This keeps downstream Cargo applications on one copy of core even when the host ignores dependency-level Cargo patches. Their Rust sources are unchanged. The DHT manifest enables only UTC time and serialization in chrono, avoiding the unused local-time database and its Android system-properties dependency. Maglev's web UI and optional server features remain disabled.
 * The registry uTP transport is also linked by path. Its build manifest requires ringbuf 0.5.2 or later in the 0.5 series to resolve [RUSTSEC-2026-0293](https://rustsec.org/advisories/RUSTSEC-2026-0293.html). The workspace locks 0.5.3. Its original Cargo.toml.orig and Apache-2.0 notice are retained.
 * MGL adds the sequential option in session.rs, torrent_state/mod.rs, torrent_state/initializing.rs and chunk_tracker.rs. The Maglev app originally stored this setting without an independent piece-order toggle.
