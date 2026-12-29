@@ -59,7 +59,16 @@ class CliTests(unittest.TestCase):
                     os.write(master, b"\x15fixture\r")
                     expect("Added job")
                     os.write(master, b"q")
-                    self.assertEqual(child.wait(timeout=8), 0)
+                    # On Darwin, restoring termios may wait until the terminal
+                    # has consumed the last curses output. Keep reading the PTY
+                    # like a terminal emulator until the client has exited.
+                    deadline = time.monotonic() + 12
+                    while child.poll() is None:
+                        if time.monotonic() > deadline:
+                            self.fail("TUI did not exit after Q")
+                        if select.select([master], [], [], 0.1)[0]:
+                            os.read(master, 65536)
+                    self.assertEqual(child.returncode, 0)
                 finally:
                     if child.poll() is None:
                         child.kill()
