@@ -55,7 +55,18 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-ndk
-      - run: cargo ndk -t ${{ matrix.target }} --platform 24 build --locked -p mgl-engine
+      - run: bash scripts/android_build.sh ${{ matrix.target }}
+      - name: Grant the runner access to KVM
+        if: matrix.target == 'x86_64-linux-android'
+        run: sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        if: matrix.target == 'x86_64-linux-android'
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          disable-animations: true
+          script: python3 scripts/android_runtime.py
   features:
     strategy:
       fail-fast: false
@@ -69,3 +80,25 @@ jobs:
         with:
           key: ${{ matrix.features }}
       - run: cargo test -p mgl-engine --locked --no-default-features --features ${{ matrix.features }}
+  exploratory:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: aarch64-pc-windows-msvc
+            package: mgl-cli
+          - os: macos-15
+            target: aarch64-apple-ios
+            package: mgl-engine
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+      - run: cargo build --locked -p ${{ matrix.package }} --target ${{ matrix.target }}

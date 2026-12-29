@@ -35,3 +35,11 @@ Rust lists both `aarch64-pc-windows-msvc` and `aarch64-apple-ios`. Target availa
 Keep foreign calling conventions in a separate crate. A C ABI should use opaque handles and explicit retain/release, copy request buffers before crossing async boundaries, and contain unwinding at every export. Keep error codes and event discriminants versioned independently of Rust layouts. Poll events or marshal callbacks onto a host-owned queue. A close operation must signal cancellation, drain callbacks and join workers before freeing state. Test ownership, reentrancy and cancellation from another thread with a C harness.
 
 Swift can wrap that ABI through a module map or generated UniFFI bindings. Package a static library for each Apple architecture into an XCFramework, translate events into AsyncStream, and cancel the native subscription on termination. Validate memory ownership on a real device and simulator before committing to either ABI. No foreign binding is shipped in this revision.
+
+## Android qualification
+
+`bash scripts/android_build.sh <target>` on Linux x86-64 links the CLI for API 24 and checks the ELF header, loader and dynamic dependencies. Set ANDROID_NDK_ROOT to the installed NDK and install cargo-ndk and the Rust target first. The default build excludes the Maglev socket-routing adapter. Opt in to `android-boost` when supplying Android network handles. Without this feature the registry remains off on Android even if a caller supplies a handle.
+
+After the x86-64 build, run `python3 scripts/android_runtime.py` with adb pointed at a disposable API 34 emulator. The lab executes the HTTP, torrent and queue suites, forwards one local HTTP port and tests separate CLI processes, an exclusive lock, pause, restart and checksum verification. It uses a temporary directory under /data/local/tmp. The adb shell user and emulator cannot establish app sandbox, hardware or older API compatibility.
+
+The exploratory CI job cross-links an ARM64 CLI using the Windows runner and cross-builds the Rust library for iOS using an Apple runner. A successful compile does not exercise device behavior, signing or an app lifecycle.
