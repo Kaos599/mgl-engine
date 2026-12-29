@@ -116,6 +116,7 @@ impl Downloads {
             default_dir: default_dir.to_path_buf(),
             inner: Mutex::new(Inner::default()),
             blocked: Mutex::new(download_tags(&blocked)),
+            transitioned: Default::default(),
             scoped_headers: Default::default(),
             proxy: Mutex::new(proxy),
             clients: Mutex::new(client::RecentCache::default()),

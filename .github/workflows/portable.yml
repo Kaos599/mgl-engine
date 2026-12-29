@@ -25,7 +25,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --locked -p mgl-cli
-      - run: cargo test --locked -p mgl-engine -p mgl-torrent
+      - run: cargo test --locked -p mgl-engine -p mgl-torrent -p mgl-streaming
       - run: cargo test --locked -p mgl-http --all-features
         if: runner.os == 'Linux'
   android:
@@ -46,7 +46,7 @@ jobs:
       - uses: taiki-e/install-action@v2
         with:
           tool: cargo-ndk
-      - run: cargo ndk -t ${{ matrix.target }} -p 24 build --locked -p mgl-engine
+      - run: cargo ndk -t ${{ matrix.target }} --platform 24 build --locked -p mgl-engine
   features:
     strategy:
       fail-fast: false

@@ -45,7 +45,7 @@ The source's [engine boundary](https://github.com/Kaos599/Maglev/blob/v1.8/handb
 | Family | v1.8 components and boundary |
 | --- | --- |
 | Manifest download | `http_dl/stream/{hls,dash,plan,fetch}.rs`, `driver/stream_run/`. mgl-http separates HLS and DASH features. Track identity must survive reorder and refresh. Identifying or fetching a stream does not finish an Android mux job. |
-| Partial playback | `streaming.rs` serves ranges on loopback using `ManagedTorrent::stream`. A consumer needs a live session, loopback access control and shutdown coordination. |
+| Partial playback | `streaming.rs` is extracted as mgl-streaming. It serves loopback ranges through `ManagedTorrent::stream`. Hold the server for the playback lifetime and keep its bearer URL private. The caller owns the session. |
 | Resolution and sniffing | `http_dl/share_link.rs` handles Drive, OneDrive and MediaFire. Kotlin `browser/{FoundClassifier,FrameScan,PlayingMedia,PageScan,PageFileJobs,StreamLinkRefresh}.kt`, `videosites/{VideoJobs,VideoSites,VideoWork,PlaylistQueue,YtDlpInstall,ReadCookies,AudioLadder}.kt`, `videosites/signin/` and `utils/videoSite*.ts` own detection, extraction, refresh, cookies and playlist queues. Keep WebView and site tools external. |
 | Debrid | Rust `debrid/{jobs,machine,host,store,tokens,signin,client,http}.rs` and provider modules for Real-Debrid, AllDebrid, Premiumize, TorBox and Offcloud. Kotlin `debrid/` supplies account storage, token access and wait jobs. A provider integration needs durable child identity and account revocation. |
 | Feeds | `utils/{feeds,feedRules}.ts`, Kotlin `feeds/{FeedParser,FeedRuleMatcher,FeedStore,FeedEpisodes,FeedScheduler,FeedWorker}.kt`. Hosts schedule polling and deduplicate matches before admission. |

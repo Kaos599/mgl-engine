@@ -2312,6 +2312,7 @@ pub struct Downloads {
     staging: crate::receipts::Staging,
     inner: Mutex<Inner>,
     blocked: Mutex<Vec<String>>,
+    transitioned: tokio::sync::Notify,
     scoped_headers: std::sync::OnceLock<Arc<(reqwest::Url, HeaderMap)>>,
     proxy: Mutex<Option<String>>,
     /// Clients keyed by proxy, local-network scope and loopback policy.

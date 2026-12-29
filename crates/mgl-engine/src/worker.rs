@@ -68,7 +68,7 @@ async fn transfer(
                 };
             })
             .await
-            .map_err(|_| Error::Http)?;
+            .map_err(Error::from)?;
             let hash = match expected {
                 Some(s) => s.to_ascii_lowercase(),
                 None => digest(output).await?,
@@ -152,7 +152,7 @@ impl Engine {
             .lock()
             .query_row(
                 "UPDATE jobs SET state='running',active=1
-            WHERE id=(SELECT id FROM jobs WHERE active=0 AND state='queued' AND not_before<=?1 AND ((?2 AND protocol='http') OR (?3 AND protocol='torrent'))
+            WHERE NOT (SELECT json_extract(value,'$.offline') IS 1 FROM settings WHERE id=1) AND id=(SELECT id FROM jobs WHERE active=0 AND state='queued' AND not_before<=?1 AND ((?2 AND protocol='http') OR (?3 AND protocol='torrent'))
                 ORDER BY priority DESC,id LIMIT 1) RETURNING id",
                 params![now,cfg!(feature="http"),cfg!(feature="torrent")],
                 |r| r.get(0),
@@ -195,7 +195,7 @@ impl Engine {
         let (state, digest, error) = match result {
             Ok(hash) if !a.stop.is_cancelled() || hash.is_some() => ("complete", hash, None),
             _ if a.stop.is_cancelled() => ("queued", None, None),
-            Err(e) => ("failed", None, Some(e.code())),
+            Err(e) => ("failed", None, Some(e.code().to_owned())),
             Ok(_) => unreachable!(),
         };
         // A concurrent pause or cancellation wins over a stop acknowledgement.
@@ -205,6 +205,9 @@ impl Engine {
             state=CASE WHEN state='running' OR (?3='complete' AND state!='cancelled') THEN ?3 ELSE state END,
             digest=?4 WHERE id=?1",params![id,error,state,digest])?;
         self.emit(id);
+        // Completion is durable even when a removable drive goes away here.
+        // Explicit remove will retry private staging cleanup.
+        let _ = self.cleanup(id);
         Ok(())
     }
 

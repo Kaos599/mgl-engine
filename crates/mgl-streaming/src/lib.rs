@@ -3,7 +3,20 @@
 //! `GET /stream/<token>/<id>/<file>` with HTTP Range support, backed by librqbit's per-file
 //! `ManagedTorrent::stream`, which prioritises the pieces under the read position.
 //! A minimal HTTP/1.1 implementation over tokio is used instead of hyper to keep the binary small.
-//! The server only listens on 127.0.0.1.
+//! The server only listens on 127.0.0.1. Based on Maglev v1.8 streaming.rs.
+//!
+//! ```no_run
+//! use mgl_streaming::StreamServer;
+//! use mgl_torrent::librqbit::ManagedTorrent;
+//! use std::sync::Arc;
+//!
+//! async fn playback(handle: Arc<ManagedTorrent>) -> std::io::Result<(StreamServer, String)> {
+//!     let id = handle.info_hash();
+//!     let server = StreamServer::for_torrent(handle).await?;
+//!     let url = server.url(&id, 0);
+//!     Ok((server, url))
+//! }
+//! ```
 
 use std::io::SeekFrom;
 use std::str::FromStr;
@@ -32,7 +45,7 @@ const CHUNK: usize = 64 * 1024;
 pub const STREAM_ACTIVE_WINDOW_MS: u64 = 60_000;
 
 /// Wall clock time of the last chunk written to a player, in ms since the epoch. 0 means never.
-/// One loopback server exists per process, so a process-wide value is enough.
+/// This signal reports recent playback across all servers in this process.
 static LAST_SERVED_MS: AtomicU64 = AtomicU64::new(0);
 
 fn now_epoch_ms() -> u64 {
@@ -51,7 +64,7 @@ pub fn served_within(last_ms: u64, now_ms: u64, window_ms: u64) -> bool {
     last_ms != 0 && now_ms.saturating_sub(last_ms) <= window_ms
 }
 
-/// True while a player has been fed bytes in the last 60 s. Kotlin keeps the service up while it holds.
+/// True while a player has been fed bytes in the last 60 s by any server in this process.
 pub fn stream_active() -> bool {
     served_within(
         LAST_SERVED_MS.load(Ordering::Relaxed),

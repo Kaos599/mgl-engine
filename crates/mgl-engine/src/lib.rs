@@ -56,13 +56,15 @@ pub enum Error {
     Worker,
     #[error("HTTP transfer failed")]
     Http,
+    #[error("HTTP transfer failed ({0})")]
+    HttpStatus(String),
     #[error("BitTorrent transfer failed")]
     Torrent,
     #[error("inconsistent queue record")]
     Corrupt,
 }
 impl Error {
-    pub fn code(&self) -> &'static str {
+    pub fn code(&self) -> &str {
         match self {
             Self::Busy => "busy",
             Self::Missing => "missing",
@@ -76,6 +78,7 @@ impl Error {
             Self::Record(_) => "record",
             Self::Worker => "worker",
             Self::Http => "http",
+            Self::HttpStatus(code) => code,
             Self::Torrent => "torrent",
             Self::Corrupt => "corrupt",
         }
@@ -338,26 +341,53 @@ impl Engine {
         let name = path.file_name().ok_or(Error::InvalidInput)?.to_owned();
         let parent = std::path::absolute(&*path)?;
         let parent = parent.parent().ok_or(Error::InvalidInput)?;
-        fs::create_dir_all(parent)?;
-        *path = parent.canonicalize()?.join(name);
+        let mut db = self.db.lock();
+        let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        // Resolve the existing prefix first. Creating a missing parent could
+        // itself occupy a queued download's destination.
+        let mut existing = parent;
+        while !existing.try_exists()? {
+            existing = existing.parent().ok_or(Error::InvalidInput)?;
+        }
+        let suffix = parent
+            .strip_prefix(existing)
+            .map_err(|_| Error::InvalidInput)?;
+        if suffix
+            .components()
+            .any(|c| !matches!(c, std::path::Component::Normal(_)))
+        {
+            return Err(Error::InvalidInput);
+        }
+        let parent = existing.canonicalize()?.join(suffix);
+        *path = parent.join(name);
         if path.starts_with(&*self.dir) || self.dir.starts_with(&*path) || path.is_symlink() {
             return Err(Error::InvalidInput);
         }
-        let output = path.to_str().ok_or(Error::InvalidInput)?.to_owned();
-        let data = serde_json::to_string(&request)?;
-        let mut db = self.db.lock();
-        let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        if protocol == "http" && path.is_dir() {
+            return Err(Error::Conflict);
+        }
         {
-            let mut rows =
-                tx.prepare("SELECT output FROM jobs WHERE protocol='torrent' OR ?1='torrent'")?;
-            for other in rows.query_map([protocol], |r| r.get::<_, String>(0))? {
-                let other = other?;
-                if Path::new(&output).starts_with(&other) || Path::new(&other).starts_with(&output)
-                {
+            let mut query = tx.prepare_cached("SELECT 1 FROM jobs WHERE output=?1")?;
+            for ancestor in path.ancestors() {
+                if query.exists([ancestor.to_str().ok_or(Error::InvalidInput)?])? {
                     return Err(Error::Conflict);
                 }
             }
         }
+        if protocol == "torrent" {
+            let mut rows = tx.prepare("SELECT output FROM jobs")?;
+            for other in rows.query_map([], |r| r.get::<_, String>(0))? {
+                if Path::new(&other?).starts_with(&*path) {
+                    return Err(Error::Conflict);
+                }
+            }
+        }
+        fs::create_dir_all(&parent)?;
+        if parent.canonicalize()? != parent {
+            return Err(Error::Conflict);
+        }
+        let output = path.to_str().ok_or(Error::InvalidInput)?.to_owned();
+        let data = serde_json::to_string(&request)?;
         let changes = tx.execute(
             "INSERT INTO jobs(protocol,output,request,priority,not_before,checksum)
             VALUES(?1,?2,?3,?4,?5,?6) ON CONFLICT(output) DO NOTHING",
@@ -437,25 +467,65 @@ impl Engine {
             "UPDATE jobs SET state='cancelled',error=NULL WHERE id=?1 AND state!='complete'",
             [id],
         )?;
-        self.changed(id, n)
+        self.changed(id, n)?;
+        self.cleanup(id)
     }
-    /// Forget an inactive job. Never unlink user files.
+    /// Forget an inactive job. Never unlink published files.
     pub fn remove(&self, id: Id) -> Result<()> {
-        let n = self
-            .db
-            .lock()
-            .execute("DELETE FROM jobs WHERE id=?1 AND active=0", [id])?;
-        if n == 0 {
-            self.status(id)?;
+        let mut db = self.db.lock();
+        let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        let active: bool = tx
+            .query_row("SELECT active FROM jobs WHERE id=?1", [id], |r| r.get(0))
+            .optional()?
+            .ok_or(Error::Missing)?;
+        if active {
             return Err(Error::InvalidState);
         }
+        self.discard(&tx, id)?;
+        tx.execute("DELETE FROM jobs WHERE id=?1", [id])?;
+        tx.commit()?;
         let _ = self.events.send(Event::Removed(id));
         Ok(())
     }
+    // Keep the reservation until cleanup finishes, even when another process
+    // issues remove and immediately enqueues the same destination.
+    fn cleanup(&self, id: Id) -> Result<()> {
+        let mut db = self.db.lock();
+        let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        if tx.exists(
+            "SELECT 1 FROM jobs WHERE id=?1 AND active=0 AND state IN ('complete','cancelled')",
+            [id],
+        )? {
+            self.discard(&tx, id)?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+    fn discard(&self, db: &Connection, id: Id) -> Result<()> {
+        let protocol: String =
+            db.query_row("SELECT protocol FROM jobs WHERE id=?1", [id], |row| {
+                row.get(0)
+            })?;
+        if protocol == "http" && self.dir.join(format!("http-{id}")).exists() {
+            #[cfg(feature = "http")]
+            match self.read_request(db, id)? {
+                Request::Http(r) => {
+                    http::discard(&r).map_err(Error::from)?;
+                    let _ = fs::remove_dir(self.dir.join(format!("http-{id}")));
+                }
+                #[cfg(feature = "torrent")]
+                _ => return Err(Error::Corrupt),
+            }
+            #[cfg(not(feature = "http"))]
+            return Err(Error::Unsupported);
+        }
+        Ok(())
+    }
     fn request(&self, id: Id) -> Result<Request> {
-        let (data, checksum, protocol, output): (String, Vec<u8>, String, String) = self
-            .db
-            .lock()
+        self.read_request(&self.db.lock(), id)
+    }
+    fn read_request(&self, db: &Connection, id: Id) -> Result<Request> {
+        let (data, checksum, protocol, output): (String, Vec<u8>, String, String) = db
             .query_row(
                 "SELECT request,checksum,protocol,output FROM jobs WHERE id=?1",
                 [id],
@@ -487,6 +557,22 @@ impl Engine {
                 Ok(r)
             }
             _ => Err(Error::Corrupt),
+        }
+    }
+}
+
+#[cfg(feature = "http")]
+impl From<http::Error> for Error {
+    fn from(error: http::Error) -> Self {
+        match error {
+            http::Error::Busy => Self::Busy,
+            http::Error::Checksum => Self::Integrity,
+            http::Error::Invalid => Self::InvalidInput,
+            http::Error::Exists => Self::Conflict,
+            http::Error::InvalidState => Self::Corrupt,
+            http::Error::Storage(e) => Self::Io(e),
+            http::Error::Transfer { code, .. } => Self::HttpStatus(code),
+            _ => Self::Http,
         }
     }
 }

@@ -696,6 +696,7 @@ impl Downloads {
         let (state, effects, changed, _) = self.step_unsaved(id, tag, err_msg, accepts, prepare)?;
         if changed {
             self.save();
+            self.transitioned.notify_one();
         }
         Some((state, effects))
     }

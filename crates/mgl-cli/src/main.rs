@@ -218,7 +218,10 @@ async fn execute(cli: Cli) -> Result<(Value, u8)> {
                 ..Default::default()
             };
             let output = output.unwrap_or_else(|| {
-                if source.to_ascii_lowercase().starts_with("magnet:") {
+                if source.to_ascii_lowercase().starts_with("magnet:")
+                    || source.contains("://")
+                    || source.len() == 40
+                {
                     "torrent-download".into()
                 } else {
                     PathBuf::from(&source).with_extension("download")

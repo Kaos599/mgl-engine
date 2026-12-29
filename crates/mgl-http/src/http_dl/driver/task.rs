@@ -121,6 +121,13 @@ impl Job {
         digest.update(output.as_os_str().as_encoded_bytes());
         digest.update([0]);
         digest.update(r.url.as_bytes());
+        // Authenticated representations from two users must never share a part.
+        for (name, value) in &r.headers {
+            digest.update([0]);
+            digest.update(name.as_bytes());
+            digest.update([0]);
+            digest.update(value.as_bytes());
+        }
         let key = format!(".mgl-http-{:x}", digest.finalize());
         let dir = output.with_file_name(&key);
         if !create && !dir.try_exists()? {
@@ -251,6 +258,7 @@ fn scoped_headers(request: &Request) -> Result<HeaderMap, Error> {
 struct Receipt {
     id: publication::Identity,
     len: u64,
+    modified: SystemTime,
 }
 
 async fn checked(
@@ -261,7 +269,9 @@ async fn checked(
     use tokio::io::AsyncReadExt;
     let f = publication::read_regular(path)?;
     let id = publication::identity(&f)?;
-    let len = f.metadata()?.len();
+    let meta = f.metadata()?;
+    let len = meta.len();
+    let modified = meta.modified()?;
     if let Some(expected) = sha {
         let mut f = tokio::fs::File::from_std(f);
         let mut hash = Sha256::new();
@@ -280,7 +290,7 @@ async fn checked(
             return Err(Error::Checksum);
         }
     }
-    Ok(Receipt { id, len })
+    Ok(Receipt { id, len, modified })
 }
 
 /// Stop with the token to checkpoint. Call again with the same input to resume.
@@ -381,6 +391,7 @@ pub async fn download_with_session(
         tokio::select! {
             biased;
             _=stop.cancelled()=>return Err(Error::Cancelled),
+            _=d.transitioned.notified()=>{},
             _=interval.tick()=>{}
         }
         let (state, error, p, name) = d
