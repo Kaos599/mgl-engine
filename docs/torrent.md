@@ -15,7 +15,7 @@ Set `only_files` to nonempty zero-based file indices. A piece can straddle a sel
 By default, uploads stop when the selected files finish. Enable `seed` or pass `--seed` to keep sharing. With no limits this continues until cancellation. Both limits default to zero, which disables that limit. A positive limit requires seeding. The first limit reached after completion ends the transfer successfully and the queue records it as complete.
 
 ```sh
-mgl add dataset.torrent --output dataset --seed --seed-ratio-limit 1.5 --seed-time-limit-mins 30
+maglev add dataset.torrent --output dataset --seed --seed-ratio-limit 1.5 --seed-time-limit-mins 30
 ```
 
 ```rust

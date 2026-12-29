@@ -27,21 +27,26 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --locked -p mgl-cli
       - run: |
-          python3 scripts/reliability.py target/debug/mgl
-          python3 scripts/http_interop.py target/debug/mgl
-          python3 scripts/soak.py target/debug/mgl --cycles 2
+          python3 scripts/reliability.py target/debug/maglev
+          python3 scripts/http_interop.py target/debug/maglev
+          python3 scripts/soak.py target/debug/maglev --cycles 2
         if: matrix.os == 'ubuntu-latest'
       - uses: actions/setup-python@v6
-        if: matrix.os == 'ubuntu-latest'
+        if: runner.os == 'Linux' || runner.os == 'macOS'
         with:
           python-version: '3.12'
+      - name: Exercise the terminal client and its private local fixtures
+        if: runner.os == 'Linux' || runner.os == 'macOS'
+        env:
+          MGL_BIN: target/debug/maglev
+        run: python3 scripts/terminal_test.py
       - name: Check recovery and bounded seeding with a second BitTorrent implementation
         if: matrix.os == 'ubuntu-latest'
         run: |
           python -m venv "$RUNNER_TEMP/peer"
           peer="$RUNNER_TEMP/peer/bin/python"
           "$peer" -m pip install --only-binary=:all: --require-hashes -r scripts/consumer_lab/peer-requirements.txt
-          "$peer" scripts/independent_peer.py target/debug/mgl
+          "$peer" scripts/independent_peer.py target/debug/maglev
       - run: cargo test --locked -p mgl-cli -p mgl-engine -p mgl-torrent -p mgl-streaming
       - run: cargo test --locked -p mgl-http --test standalone
         if: runner.os != 'Linux'

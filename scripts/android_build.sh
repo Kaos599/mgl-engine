@@ -11,11 +11,11 @@ esac
 export ANDROID_NDK_HOME="${ANDROID_NDK_ROOT:?Set ANDROID_NDK_ROOT to the NDK installation}"
 ndk=(cargo ndk -t "$target" --platform 24)
 dir=target/$target/debug
-"${ndk[@]}" build --locked -p mgl-cli --bin mgl --features mgl-engine/android-boost
-cp "$dir/mgl" "$dir/mgl-boost"
-"${ndk[@]}" build --locked -p mgl-cli --bin mgl
+"${ndk[@]}" build --locked -p mgl-cli --bin maglev --features mgl-engine/android-boost
+cp "$dir/maglev" "$dir/mgl-boost"
+"${ndk[@]}" build --locked -p mgl-cli --bin maglev
 "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" \
-    -h -l -d -W "$dir/mgl" | tee "$dir/elf.txt"
+    -h -l -d -W "$dir/maglev" | tee "$dir/elf.txt"
 grep -Eq "Machine:.*$machine" "$dir/elf.txt"
 grep -Eq 'Type:.*DYN' "$dir/elf.txt"
 grep -Fq "/system/bin/$linker]" "$dir/elf.txt"

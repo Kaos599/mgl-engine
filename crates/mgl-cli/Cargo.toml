@@ -3,20 +3,27 @@ name = "mgl-cli"
 version = "0.1.0"
 edition = "2024"
 license = "GPL-3.0-only"
-description = "Command line client for the MGL download engine"
+description = "Maglev terminal download manager for HTTP, BitTorrent, indexer search and media detection"
 publish = false
 
 [[bin]]
-name = "mgl"
+name = "maglev"
 path = "src/main.rs"
 
 [dependencies]
-mgl-engine = { path = "../mgl-engine", features = ["search"] }
+mgl-engine = { path = "../mgl-engine", features = ["search","sniffer"] }
 clap = { version = "4", features = ["derive","env"] }
 tokio = { version = "1", features = ["signal", "rt-multi-thread", "macros"] }
-serde = "1"
+serde = {version="1", features=["derive"]}
 serde_json = "1"
 url = "2"
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+tempfile = "3"
+ratatui = { version = "0.30.2", default-features = false, features = ["crossterm_0_29"] }
+crossterm = "0.29"
+regex = "1"
+unicode-width = "0.2"
 
 [dev-dependencies]
 tempfile = "3"

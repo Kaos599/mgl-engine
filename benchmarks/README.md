@@ -6,12 +6,12 @@ Use Linux x86-64, current stable Rust, Python 3.11 or newer, a local filesystem 
 
 ```sh
 cargo build --locked --release -p mgl-cli
-python3 scripts/reliability.py target/release/mgl --rounds 2
-python3 scripts/soak.py target/release/mgl --cycles 8
-python3 scripts/resource_limits.py target/release/mgl
-python3 scripts/soak.py target/release/mgl --seconds 86400
+python3 scripts/reliability.py target/release/maglev --rounds 2
+python3 scripts/soak.py target/release/maglev --cycles 8
+python3 scripts/resource_limits.py target/release/maglev
+python3 scripts/soak.py target/release/maglev --seconds 86400
 cargo run --locked --release -p mgl-engine --example queue_bench -- 10000
-python3 benchmarks/measure.py target/release/mgl --rounds 7
+python3 benchmarks/measure.py target/release/maglev --rounds 7
 python3 benchmarks/http/pair.py ../Maglev --mib 128 --segments 4 --pairs 12
 python3 crates/mgl-torrent/benchmarks/compare.py ../Maglev --mib 64 --rounds 9
 ```
@@ -42,7 +42,7 @@ These early integration observations used the in-progress transfer branch, debug
 ## CLI latency investigation
 
 ```sh
-python3 benchmarks/measure.py target/release/mgl --compare /path/to/previous/mgl --rounds 12
+python3 benchmarks/measure.py target/release/maglev --compare /path/to/previous/maglev --rounds 12
 ```
 
 Use the same profile for both binaries. The comparison alternates the order for every pair and rejects a size increase over 5%. Compare the raw process CPU, elapsed time, request and disk counters before making performance claims.
@@ -51,7 +51,7 @@ The Linux x86-64 development comparison used 7483394 and dc7a126. The [first six
 
 ## Combined executable check
 
-[Local release observations](linux/5aac934-release.json) use tree 5aac93428c2f4bb97db777387aaa9e9c1c30a500, the Rust sources used at 05be8e4. The build used three Cargo jobs. Repeat the seven-trial measurement twice with the identical release binary. The additional idle probe starts `mgl --json --state-dir <empty-private-directory> run --watch` and records fields 14 and 15 from /proc/PID/stat at 1, 3, 10, 30 and 60 seconds before sending SIGTERM. Convert ticks using `getconf CLK_TCK`. The [debug measurements](linux/5aac934-combined.json) and [extended policy run](linux/abf13be-soak.json) are separate reliability checks.
+[Local release observations](linux/5aac934-release.json) use tree 5aac93428c2f4bb97db777387aaa9e9c1c30a500, the Rust sources used at 05be8e4. The build used three Cargo jobs. Repeat the seven-trial measurement twice with the identical release binary. The additional idle probe starts `maglev --json --state-dir <empty-private-directory> run --watch` and records fields 14 and 15 from /proc/PID/stat at 1, 3, 10, 30 and 60 seconds before sending SIGTERM. Convert ticks using `getconf CLK_TCK`. The [debug measurements](linux/5aac934-combined.json) and [extended policy run](linux/abf13be-soak.json) are separate reliability checks.
 
 ## Independent consumers
 

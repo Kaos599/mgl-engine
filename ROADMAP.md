@@ -26,6 +26,7 @@ Use [Maglev 1.8 final](https://github.com/Kaos599/Maglev/releases/tag/v1.8), com
 - [x] Reuse decoded metainfo during transfer admission, consolidate bounded local reads and measure the [metadata and resume stages](benchmarks/torrent/README.md#local-metadata-stages).
 - [x] Recheck the hosted workflows after the visibility change and verify anonymous Cargo consumption from the public HTTPS Git repository.
 
+- [x] Add the native [Maglev terminal](docs/terminal.md), [agent commands](docs/agents.md), local media classification and [npm and Bun packaging](npm/PACKAGING.md).
 - [x] Port Maglev search to the optional Rust SDK and CLI. Replay provider fixtures and exercise the [search-to-download path](docs/search.md) against local sources.
 
 See the [verification report](REPORT.md) for scope, evidence and remaining limitations.

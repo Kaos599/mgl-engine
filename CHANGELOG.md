@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Renamed the executable to `maglev`. Added a native Ratatui terminal, persisted preferences, media classification, JSON command discovery and platform-specific npm and Bun packaging.
 - Added optional indexer search, Jackett and Prowlarr support, and CLI selection for torrent and direct-file downloads.
 - Replaced the unmaintained chrono dependency in search and DHT timestamp handling. Existing RFC 3339 peer records remain readable.
 - Consolidated bounded torrent metadata reads and reused decoded fields during transfer admission. Recorded release timings for local file stages and full transfers.

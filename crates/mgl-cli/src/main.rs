@@ -1,5 +1,7 @@
 mod search;
-use clap::{Args, Parser, Subcommand};
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
+mod tui;
+use clap::{Args, CommandFactory, Parser, Subcommand};
 use mgl_engine::{
     CancellationToken, Engine, Error, Id, Request, Result, Schedule, State, http, torrent,
 };
@@ -8,8 +10,9 @@ use std::{path::PathBuf, process::ExitCode};
 
 #[derive(Parser)]
 #[command(
+    name = "maglev",
     version,
-    about = "Download files and torrents. Keep a worker open with 'mgl run --watch'."
+    about = "Maglev • HTTP and BitTorrent downloads, indexer search and media detection."
 )]
 struct Cli {
     /// Private local queue directory. Use the same directory for every client.
@@ -37,6 +40,21 @@ struct Common {
 }
 #[derive(Subcommand)]
 enum Command {
+    /// Open the Maglev terminal finder and download manager.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[command(visible_alias = "ui")]
+    Tui(tui::Options),
+    /// Print the machine-readable CLI contract, parameters, and exit codes.
+    Describe,
+    /// Inspect or change persisted terminal defaults. CLI search uses its own explicit options.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    Preferences(tui::Changes),
+    /// Classify a media URL and optional Content-Type locally without a network request.
+    Sniff {
+        url: String,
+        #[arg(long)]
+        mime: Option<String>,
+    },
     /// List built-in indexers, supported categories and default settings.
     Indexers {
         /// Include adult-only providers in the list.
@@ -107,28 +125,29 @@ enum Command {
         #[arg(long)]
         watch: bool,
     },
+    #[command(visible_alias = "transfers")]
+    /// List transfers with stable job IDs and current state.
     List,
-    Status {
-        id: Id,
-    },
-    Pause {
-        id: Id,
-    },
+    /// Read a job snapshot, including progress and worker activity.
+    Status { id: Id },
+    /// Request a resumable stop.
+    Pause { id: Id },
+    /// Resume a job and drain the queue unless --enqueue is set.
     Resume {
         id: Id,
         #[arg(long)]
         enqueue: bool,
     },
-    Cancel {
-        id: Id,
-    },
-    Remove {
-        id: Id,
-    },
-    Verify {
-        id: Id,
-    },
+    /// Cancel a transfer permanently.
+    Cancel { id: Id },
+    /// Forget a stopped job without deleting published files.
+    Remove { id: Id },
+    /// Verify a completed job while the worker is idle.
+    Verify { id: Id },
+    /// Summarize queue activity and totals.
     Stats,
+    #[command(visible_alias = "settings")]
+    /// Read or patch the shared queue configuration.
     Config {
         #[arg(long)]
         parallelism: Option<u16>,
@@ -177,7 +196,59 @@ fn default_file(url: &url::Url) -> PathBuf {
         name.into()
     }
 }
+fn sniff(url: &str, mime: Option<&str>) -> Result<Value> {
+    use mgl_engine::sniffer::{by_mime, page, whole};
+    let parsed = url::Url::parse(url).map_err(|_| Error::InvalidInput)?;
+    if !matches!(parsed.scheme(), "http" | "https") || !parsed.has_host() {
+        return Err(Error::InvalidInput);
+    }
+    let mime = mime
+        .unwrap_or("")
+        .split(';')
+        .next()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    let item = by_mime(url, &mime)
+        .or_else(|| page(url, None))
+        .or_else(|| whole(url, &mime));
+    Ok(match item {
+        Some(v) => json!({"kind": format!("{:?}", v.kind), "extension":v.extension,
+            "stream":v.stream.map(|s| format!("{s:?}").to_ascii_uppercase()), "installer":v.installer}),
+        None => json!({"kind":"Unknown", "extension":null, "stream":null,"installer":false}),
+    })
+}
+
 async fn execute(cli: Cli) -> Result<(Value, u8)> {
+    if matches!(cli.command, Command::Describe) {
+        let mut app = Cli::command();
+        app.build();
+        let commands =
+            app.get_subcommands()
+                .filter(|c| c.get_name() != "help")
+                .map(|c| {
+                    let args=c.get_arguments().filter(|a|a.get_id()!="help").map(|a|json!({
+                "name":a.get_id().as_str(),"flag":a.get_long().map(|s|format!("--{s}")),
+                "position":a.get_index(),"repeatable":matches!(a.get_action(),clap::ArgAction::Append),
+                "defaults":a.get_default_values().iter().filter_map(|v|v.to_str()).collect::<Vec<_>>(),
+                "choices":a.get_possible_values().iter().map(|v|v.get_name()).collect::<Vec<_>>(),
+                "required":a.is_required_set(),"value":a.get_action().takes_values(),
+                "description":a.get_help().map(ToString::to_string)
+            })).collect::<Vec<_>>();
+                    json!({"name":c.get_name(),"arguments":args,"interactive":c.get_name()=="tui",
+                   "description":c.get_about().map(ToString::to_string)})
+                })
+                .collect::<Vec<_>>();
+        return Ok((
+            json!({"schema":1,"name":"maglev","version":env!("CARGO_PKG_VERSION"),
+        "commands":commands,"exit_codes":{"0":"success","1":"failed","2":"invalid input","3":"missing","4":"busy, conflict or invalid state","130":"interrupted"},
+        "workflow":["search","search --select TOKEN --enqueue","run","list","verify ID"]}),
+            0,
+        ));
+    }
+    if let Command::Sniff { ref url, ref mime } = cli.command {
+        return Ok((sniff(url, mime.as_deref())?, 0));
+    }
     if let Command::Indexers { adult } = cli.command {
         return Ok((
             json!(
@@ -192,7 +263,13 @@ async fn execute(cli: Cli) -> Result<(Value, u8)> {
     let e = Engine::open(&cli.state_dir)?;
     let mut code = 0;
     let (id, enqueue) = match cli.command {
-        Command::Indexers { .. } => unreachable!(),
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        Command::Preferences(args) => {
+            return tui::preferences(&cli.state_dir, args).map(|v| (v, 0));
+        }
+        Command::Describe | Command::Indexers { .. } | Command::Sniff { .. } => unreachable!(),
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        Command::Tui(_) => unreachable!(),
         Command::Search(args) => match search::execute(*args, &e).await? {
             search::Outcome::Report(value, code) => return Ok((value, code)),
             search::Outcome::Job(id, enqueue) => (id, enqueue),
@@ -375,7 +452,38 @@ async fn execute(cli: Cli) -> Result<(Value, u8)> {
 
 #[tokio::main(worker_threads = 4)]
 async fn main() -> ExitCode {
-    let cli = Cli::parse();
+    let mut args: Vec<_> = std::env::args_os().collect();
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    if args.len() == 1
+        && std::io::IsTerminal::is_terminal(&std::io::stdin())
+        && std::io::IsTerminal::is_terminal(&std::io::stdout())
+    {
+        args.push("tui".into());
+    }
+    let cli = match Cli::try_parse_from(&args) {
+        Ok(c) => c,
+        Err(e)
+            if e.use_stderr()
+                && args
+                    .iter()
+                    .take_while(|s| *s != "--")
+                    .any(|s| s == "--json") =>
+        {
+            println!(
+                "{}",
+                json!({"error":"invalid_input","message":"Check arguments with maglev describe."})
+            );
+            return ExitCode::from(2);
+        }
+        Err(e) => e.exit(),
+    };
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    if let Command::Tui(options) = &cli.command {
+        return tui::run(&cli, options).await.unwrap_or_else(|error| {
+            eprintln!("Maglev terminal error: {error}");
+            ExitCode::FAILURE
+        });
+    }
     let compact = cli.json;
     let (value, code) = match execute(cli).await {
         Ok(result) => result,

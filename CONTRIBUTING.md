@@ -10,8 +10,8 @@ cargo test --locked --workspace --all-features
 cargo test --locked -p mgl-engine --no-default-features --features http
 cargo test --locked -p mgl-engine --no-default-features --features torrent
 cargo build --locked -p mgl-cli
-python3 scripts/reliability.py target/debug/mgl
-python3 scripts/http_interop.py target/debug/mgl
+python3 scripts/reliability.py target/debug/maglev
+python3 scripts/http_interop.py target/debug/maglev
 python3 scripts/consumer.py
 node scripts/formal.js --jobs 2
 ```

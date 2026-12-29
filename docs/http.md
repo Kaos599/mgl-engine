@@ -66,7 +66,7 @@ On Linux with Python 3.11+ and OpenSSL 3, run the following from the repository 
 
 ```sh
 cargo build --locked -p mgl-cli
-python3 scripts/http_interop.py target/debug/mgl
+python3 scripts/http_interop.py target/debug/maglev
 ```
 
 Two loopback listeners serve a deterministic file directly and through a simulated HTTP proxy. The proxy answers from memory and never forwards traffic. The test uses synthetic header values, a temporary queue and a short-lived certificate. It leaves the host trust store unchanged.
