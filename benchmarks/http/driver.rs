@@ -17,6 +17,8 @@ async fn main() {
     macro_rules! transfer {
         ($driver:expr) => {{
             let d = $driver;
+            // Both drivers write directly to a local volume, without a SAF copy.
+            d.set_target_snapshot(-1, Default::default());
             let start = Instant::now();
             d.add(&args[2], &options).unwrap();
             loop {

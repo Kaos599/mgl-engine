@@ -21,13 +21,15 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
       - run: cargo build --locked -p mgl-cli
       - run: python3 scripts/reliability.py target/debug/mgl
         if: matrix.os == 'ubuntu-latest'
       - run: cargo test --locked -p mgl-engine -p mgl-torrent -p mgl-streaming
+      - run: cargo test --locked -p mgl-http --test standalone
+        if: runner.os != 'Linux'
       - run: cargo test --locked -p mgl-http --all-features
         if: runner.os == 'Linux'
   android:
@@ -38,7 +40,7 @@ jobs:
       matrix:
         target: [aarch64-linux-android, armv7-linux-androideabi, x86_64-linux-android]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.target }}
@@ -56,7 +58,7 @@ jobs:
         features: [http, torrent, 'http,torrent,hls,dash,media']
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:

@@ -45,7 +45,9 @@ pub(crate) fn rename_no_replace_at(
     rename_no_replace(from, to)
 }
 
-pub(crate) use std::fs::hard_link;
+pub(crate) fn hard_link(from: &Path, to: &Path) -> io::Result<()> {
+    std::fs::hard_link(from, to)
+}
 pub(crate) fn is_reserved(_: &Path) -> bool {
     false
 }
