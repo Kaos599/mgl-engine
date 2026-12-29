@@ -107,35 +107,50 @@ def main():
     parser.add_argument("--segments", type=int, default=4)
     parser.add_argument("--profile", choices=["dev", "release"], default="release")
     parser.add_argument("--binary", type=pathlib.Path, help="reuse a paired executable built by this script")
+    parser.add_argument("--control", action="store_true", help="use the baseline for both series to quantify noise")
     args = parser.parse_args()
     if args.pairs < 1 or args.mib < 1 or not 1 <= args.segments <= 32:
         parser.error("use positive pairs and MiB, and 1 to 32 segments")
     expected = hashlib.sha256()
     for _ in range(args.mib):
         expected.update(CHUNK)
-    values = {"maglev": [], "mgl": []}
-    runs = {"maglev": [], "mgl": []}
+    candidate = "maglev_again" if args.control else "mgl"
+    values = {"maglev": [], candidate: []}
+    runs = {"maglev": [], candidate: []}
     with tempfile.TemporaryDirectory() as tmp, http.server.ThreadingHTTPServer(("127.0.0.1", 0), Origin) as server:
         binary = args.binary or prepare(pathlib.Path(tmp), args.source, args.profile)
         server.size = args.mib * len(CHUNK)
         threading.Thread(target=server.serve_forever, daemon=True).start()
+        cpu = pathlib.Path("/sys/fs/cgroup/cpu.stat")
+
+        def counters():
+            if not cpu.exists():
+                return {}
+            return {k: int(v) for k, v in (s.split() for s in cpu.read_text().splitlines())}
+
+        initial = counters()
+        start = time.monotonic()
         for i in range(args.pairs + 1):
             for engine in (list(values) if i % 2 == 0 else reversed(values)):
                 with tempfile.TemporaryDirectory(dir=tmp) as out:
-                    result = measure(binary, server, engine, out, args.segments)
+                    result = measure(binary, server, "maglev" if args.control else engine, out, args.segments)
                     with open(pathlib.Path(out) / "result.bin", "rb") as artifact:
                         if hashlib.file_digest(artifact, "sha256").digest() != expected.digest():
                             raise RuntimeError(f"{engine} returned wrong contents")
                     if i:
                         values[engine].append(args.mib / result["seconds"])
                         runs[engine].append(result)
+        elapsed = time.monotonic() - start
+        cgroup = {k: v - initial[k] for k, v in counters().items() if k in initial}
         server.shutdown()
     medians = {k: statistics.median(v) for k, v in values.items()}
     print(json.dumps({"baseline": BASE, "os": platform.platform(), "cpu_count": os.cpu_count(),
+                      "affinity": sorted(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else None,
+                      "elapsed_with_warmup_seconds": elapsed, "cgroup": cgroup,
                       "rustc": subprocess.check_output(["rustc", "-V"], text=True).strip(),
                       "profile": args.profile, "MiB": args.mib, "segments": args.segments,
                       "MiB_per_second": values, "median": medians, "runs": runs,
-                      "change_percent": 100 * (medians["mgl"] / medians["maglev"] - 1)}, indent=2))
+                      "change_percent": 100 * (medians[candidate] / medians["maglev"] - 1)}, indent=2))
 
 
 if __name__ == "__main__":

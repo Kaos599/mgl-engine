@@ -1,0 +1,83 @@
+name: Qualification
+on:
+  pull_request:
+    paths: ['.github/workflows/qualification.yml']
+    branches: [dev]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  paired:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        protocol: [http, torrent]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          path: engine
+          persist-credentials: false
+      - uses: actions/checkout@v6
+        with:
+          repository: Kaos599/Maglev
+          ref: de80a1dcf3865e2352f253a4783e006f95d6b5ea
+          path: baseline
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: engine
+          key: paired-${{ matrix.protocol }}
+      - name: Run matched release fixtures
+        working-directory: engine
+        env:
+          CARGO_TARGET_DIR: ${{ github.workspace }}/engine/target
+        run: |
+          set -euo pipefail
+          rustc -Vv
+          lscpu
+          if [[ "${{ matrix.protocol }}" = http ]]; then
+            python3 benchmarks/http/pair.py ../baseline --mib 128 --pairs 12 --segments 4 > results.json
+          else
+            python3 crates/mgl-torrent/benchmarks/compare.py ../baseline --mib 64 --rounds 7 > results.json
+          fi
+          python3 -c 'import json; print("MEASUREMENT",json.dumps(json.load(open("results.json"))))'
+      - uses: actions/upload-artifact@v6
+        with:
+          name: paired-${{ matrix.protocol }}
+          path: engine/results.json
+  measure:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: release
+      - run: cargo build --release --locked -p mgl-cli
+      - run: python3 scripts/reliability.py target/release/mgl --rounds 2
+      - run: cargo run --locked --release -p mgl-engine --example queue_bench -- 10000 >queue.json
+      - name: Measure binary size, CPU, memory, I/O and loopback transfers
+        env:
+          BASE: ${{ inputs.baseline }}
+        run: |
+          extra=()
+          if [[ -n "$BASE" ]]; then
+            [[ "$BASE" =~ ^benchmarks/[a-zA-Z0-9_-]+\.json$ ]]
+            extra=(--baseline "$BASE")
+          fi
+          python3 benchmarks/measure.py target/release/mgl --rounds 7 "${extra[@]}" >resources.json
+      - run: cat queue.json resources.json
+      - run: sha256sum target/release/mgl > SHA256SUMS
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: linux-x86_64-candidate
+          path: |
+            target/release/mgl
+            SHA256SUMS
+            resources.json
+            queue.json
