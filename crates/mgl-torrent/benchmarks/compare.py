@@ -15,8 +15,8 @@ BASE = "de80a1dcf3865e2352f253a4783e006f95d6b5ea"
 
 
 def build(folder, source, profile):
-    engine = source == ROOT
-    vendor = source / ("vendor" if engine else "native/maglev-core/vendor")
+    engine = folder.name == "mgl"
+    vendor = source / ("vendor" if source == ROOT else "native/maglev-core/vendor")
     folder.mkdir()
     path = ROOT / "crates/mgl-torrent" if engine else vendor / "librqbit"
     protocol = ('mgl-torrent = { path = "%s" }' if engine else
@@ -50,7 +50,7 @@ strip = true
     (folder / "Cargo.toml").write_text(manifest)
     (folder / "src").mkdir()
     shutil.copy(Path(__file__).with_name("transfer.rs"), folder / "src/main.rs")
-    lock = ROOT / "Cargo.lock" if engine else source / "native/maglev-core/Cargo.lock"
+    lock = ROOT / "Cargo.lock" if source == ROOT else source / "native/maglev-core/Cargo.lock"
     shutil.copy(lock, folder / "Cargo.lock")
     subprocess.run(["cargo", "build", *([] if profile == "debug" else ["--release"])],
                    cwd=folder, check=True)
@@ -96,16 +96,19 @@ def run():
     if not (0 < args.mib <= 1024 and args.rounds > 0):
         raise SystemExit("Use 1–1024 MiB and at least one round")
     os.environ.setdefault("CARGO_TARGET_DIR", str(ROOT / "target"))
-    samples = {"maglev": [], "mgl": []}
+    sources = {"maglev": maglev, "fork": ROOT, "mgl": ROOT}
+    samples = {name: [] for name in sources}
     with tempfile.TemporaryDirectory() as folder:
         if args.reuse_build:
             target = Path(os.environ["CARGO_TARGET_DIR"]) / args.profile
             binaries = {name: target / ("torrent-" + name) for name in samples}
         else:
             binaries = {name: build(Path(folder) / name, source, args.profile)
-                        for name, source in [("maglev", maglev), ("mgl", ROOT)]}
+                        for name, source in sources.items()}
         for index in range(args.rounds):
-            order = list(samples) if index % 2 == 0 else list(reversed(samples))
+            names = list(samples)
+            position = index % len(names)
+            order = names[position:] + names[:position]
             for name in order:
                 row = sample(binaries[name], args.mib)
                 row["mib_s"] = args.mib * 1e6 / row["verified_us"]

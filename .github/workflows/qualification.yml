@@ -41,7 +41,7 @@ jobs:
           if [[ "${{ matrix.protocol }}" = http ]]; then
             python3 benchmarks/http/pair.py ../baseline --mib 128 --pairs 12 --segments 4 > results.json
           else
-            python3 crates/mgl-torrent/benchmarks/compare.py ../baseline --mib 64 --rounds 7 > results.json
+            python3 crates/mgl-torrent/benchmarks/compare.py ../baseline --mib 64 --rounds 9 > results.json
           fi
           python3 -c 'import json; print("MEASUREMENT",json.dumps(json.load(open("results.json"))))'
       - uses: actions/upload-artifact@v6

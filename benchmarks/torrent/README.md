@@ -44,3 +44,11 @@ Separate jobs used AMD EPYC 9V45 Linux x86-64 runners, rustc 1.101.0 and seven a
 | [7483394](release-7483394.json) | 1,824 | 227.47 | 0.6103 | 144,784 | 262,184 | 11,009,712 |
 
 The second run includes the storage lease and UTC-only dependency graph. Initialization overhead was 1.193 ms in the first run and 1.183 ms in the second. The repeat confirms a persistent startup cost beyond the 5% threshold. Additional metadata work and durable storage are candidates for targeted profiling. The comparison cannot isolate them. Startup of an existing torrent also needs a full piece recheck and was not measured here. No blanket performance parity claim is warranted.
+
+## Protocol control and offline recheck
+
+The updated harness adds a third executable, `fork`, which uses the extracted low-level protocol directly. It shares the same receiver code with `maglev`. The `mgl` binary uses the public adapter. Each trial rotates the launch order and compares all receiver bytes twice. After the initial transfer and receiver shutdown it stops the seeder, reopens the same directory with a fresh receiver and no peer, and measures elapsed time to initialization and verified completion. Restart includes reading and rechecking the file on a warm filesystem. CPU, memory and I/O now cover both sessions. Avoid comparing these counters with earlier single-session runs. The baseline still omits Android scheduling and application-level persistence.
+
+```sh
+python3 crates/mgl-torrent/benchmarks/compare.py ../Maglev --mib 64 --rounds 9
+```
