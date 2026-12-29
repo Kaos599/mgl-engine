@@ -1,0 +1,46 @@
+{
+  "recovery": {
+    "bytes": 16777216,
+    "kills": 3,
+    "requests": 16,
+    "recovery_to_completion_s": 1.2825871510003708,
+    "sha256": "341aacac661ccb210720bedaa9ead5d668fe5ea41a73532fc147c71e34040df1"
+  },
+  "limits": [
+    {
+      "limit": "--fsize=4194304",
+      "returncode": -25,
+      "state": "running",
+      "error": null,
+      "recovered_seconds": 3.9085897210006806
+    },
+    {
+      "limit": "--nofile=12",
+      "returncode": 1,
+      "state": "failed",
+      "error": "STORAGE_UNAVAILABLE",
+      "recovered_seconds": 1.5602764220002427
+    }
+  ],
+  "interop": {
+    "proxy_requests": 12,
+    "ranges": 3,
+    "direct_requests": 4,
+    "tls_alerts": [
+      "SSLV3_ALERT_CERTIFICATE_UNKNOWN"
+    ],
+    "sha256": "50b7b954a50170c7e5cecacce3b622802f03e6db7ca7ab6d631eacea1eb0a93d"
+  },
+  "soak": {
+    "cycles": 8,
+    "seconds": 25.233153355000468,
+    "requests": 20,
+    "completed": 4,
+    "cancelled": 4
+  },
+  "tree": "5aac93428c2f4bb97db777387aaa9e9c1c30a500",
+  "rustc": "1.101.0",
+  "target": "x86_64-unknown-linux-gnu",
+  "profile": "dev",
+  "consumer_bytes": 77824
+}
