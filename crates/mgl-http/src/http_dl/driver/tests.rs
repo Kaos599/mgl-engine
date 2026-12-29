@@ -5404,3 +5404,16 @@ fn manual_link_failed_resume_anyway_preserves_network_rule() {
     drop(d);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn unsaved_standalone_add_fails_before_spawning_the_probe() {
+    let (rt, dir) = (rt(), tmp("standalone-save-failure"));
+    let d = manager(&rt, &dir, &[]);
+    d.list_write_limit_test.store(0, Ordering::Relaxed);
+    let result = d.add_inner("http://127.0.0.1:1/file", "{}", true);
+    assert!(matches!(result, Err(e) if e.code == ErrorCode::StorageUnavailable));
+    assert!(d.inner.lock().live.values().all(|live| live.task.is_none()));
+    d.shutdown();
+    drop(d);
+    std::fs::remove_dir_all(dir).unwrap();
+}

@@ -477,10 +477,7 @@ pub async fn download_with_session(
         id
     } else {
         let options = json!({"name":NAME,"segments":request.segments.max(1),"down_limit_bps":request.limit_bps});
-        let added = d.add(&request.url, &options.to_string())?;
-        if added.transfer_instance.is_none() {
-            return Err(Error::InvalidState);
-        }
+        let added = d.add_inner(&request.url, &options.to_string(), true)?;
         added.id
     };
     let mut interval = tokio::time::interval(Duration::from_millis(100));
