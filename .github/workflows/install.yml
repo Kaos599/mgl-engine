@@ -1,0 +1,70 @@
+name: Install Maglev
+on:
+  pull_request:
+    branches: [dev, main]
+    paths: [install.sh, install.ps1, scripts/test-install.sh, scripts/test-install.ps1, .github/workflows/install.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  native:
+    name: Installer on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15, macos-15-intel, windows-latest, windows-11-arm]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Check Unix installer and refusal cases
+        if: runner.os != 'Windows'
+        run: sh scripts/test-install.sh
+      - name: Check Windows installer and refusal cases
+        if: runner.os == 'Windows'
+        run: pwsh -NoProfile -File scripts/test-install.ps1
+      - name: Run the Unix installer twice in an empty home
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export HOME="$RUNNER_TEMP/Maglev User"
+          mkdir -p "$HOME"
+          export PATH="$HOME/.local/bin:$PATH"
+          cat install.sh | sh
+          cat install.sh | sh
+          test "$(command -v maglev)" = "$HOME/.local/bin/maglev"
+          maglev --version
+          maglev --json describe | python3 -c 'import json,sys; assert json.load(sys.stdin)["name"] == "maglev"'
+      - name: Run the Windows installer twice on the disposable runner
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $env:LOCALAPPDATA = Join-Path $env:RUNNER_TEMP 'Maglev User'
+          Get-Content -Raw install.ps1 | Invoke-Expression
+          Get-Content -Raw install.ps1 | Invoke-Expression
+          if ((Get-Command maglev).Source -ne (Join-Path $env:LOCALAPPDATA 'Maglev/bin/maglev.exe')) { throw 'Unexpected install path' }
+          maglev --version
+          if ((maglev --json describe | ConvertFrom-Json).name -ne 'maglev') { throw 'Unexpected CLI' }
+      - uses: oven-sh/setup-bun@v2
+        if: runner.os == 'macOS'
+        with:
+          bun-version: 1.3.9
+      - name: Install from the public URL with Bun and npm on macOS
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          export BUN_INSTALL="$RUNNER_TEMP/Bun Prefix"
+          arch=$(bun -p 'process.arch')
+          url="https://github.com/Kaos599/mgl-engine/releases/download/v0.1.0-rc.1/kaos599-maglev-darwin-$arch-0.1.0.tgz"
+          cd "$RUNNER_TEMP"
+          bun add -g --ignore-scripts "$url"
+          npm install -g --prefix "$RUNNER_TEMP/npm prefix" --ignore-scripts --no-audit --no-fund "$url"
+          for exe in "$(bun pm bin -g)/maglev" "$RUNNER_TEMP/npm prefix/bin/maglev"; do
+            "$exe" --version
+            cmp "$exe" "$RUNNER_TEMP/Maglev User/.local/bin/maglev"
+          done
