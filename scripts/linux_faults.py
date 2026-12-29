@@ -60,7 +60,17 @@ def volume(path):
         admin("umount", path)
 
 
-def exercise(binary, root, server, ns, switch):
+def stop(proc):
+    if proc.poll() is None:
+        proc.terminate()
+        try:
+            proc.wait(15)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+
+
+def exercise(binary, root, server, ns, switch, workers):
     prefix = [binary, "--json", "--state-dir", root / "state"]
     runner = ["sudo", "-n", "ip", "netns", "exec", ns, "runuser", "-u",
               subprocess.check_output(["id", "-un"], text=True).strip(), "--", *prefix, "run"]
@@ -73,6 +83,7 @@ def exercise(binary, root, server, ns, switch):
         server.delay = .04
         job = cli("download", url, "-o", path, "--sha256", DIGEST, "--segments", 1, "--enqueue")["id"]
         proc = subprocess.Popen(runner)
+        workers.callback(stop, proc)
         deadline = time.monotonic() + 45
         while time.monotonic() < deadline:
             row = cli("status", job)
@@ -105,7 +116,10 @@ def exercise(binary, root, server, ns, switch):
         failure = cli("status", job)
         print("Full volume", failure, flush=True)
         assert failure["state"] == "failed" and not output.exists()
+        assert failure["error"] == "DISK_FULL"
     Path(pressure.name).unlink()
+    # Restore more than the 500 MiB admission floor plus 200 MiB hysteresis.
+    admin("mount", "-t", "tmpfs", "-o", "remount,size=768M", "tmpfs", output.parent)
     cli("resume", job, "--enqueue")
     finish(output, job)
 
@@ -133,6 +147,7 @@ if __name__ == "__main__":
             origin.peers = set()
             threading.Thread(target=origin.serve_forever, daemon=True).start()
             try:
-                exercise(Path(sys.argv[1]).resolve(), Path(tmp), origin, name, switch)
+                with contextlib.ExitStack() as workers:
+                    exercise(Path(sys.argv[1]).resolve(), Path(tmp), origin, name, switch, workers)
             finally:
                 origin.shutdown()

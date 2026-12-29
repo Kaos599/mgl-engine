@@ -498,11 +498,12 @@ pub async fn download_with_session(
             _=d.transitioned.notified()=>{},
             _=interval.tick()=>{}
         }
-        let (state, error, p, name, exited) = d
+        let (state, error, storage_tag, p, name, exited) = d
             .update(&id, |r, live| {
                 (
                     r.state,
                     r.error.clone(),
+                    r.paused_tag.clone(),
                     Progress {
                         downloaded: r.held,
                         total: r.size,
@@ -519,6 +520,9 @@ pub async fn download_with_session(
         match state {
             State::Resolving | State::Downloading | State::Verifying | State::Queued => continue,
             State::Finished if name == NAME => break p.total.unwrap_or(p.downloaded),
+            State::Paused(PauseReason::Storage) => {
+                return Err(storage_failure(storage_tag.as_deref()))
+            }
             _ => {
                 return Err(Error::Transfer {
                     code: error
@@ -551,6 +555,30 @@ pub async fn download_with_session(
         job.cleanup()?;
     }
     Ok(())
+}
+
+// Storage holds are resumable in the manager. The standalone caller
+// needs the cause in order to resolve it before another invocation.
+fn storage_failure(tag: Option<&str>) -> Error {
+    let code = match tag {
+        Some(crate::scheduler::HEALTH_STORAGE_UNAVAILABLE) => ErrorCode::StorageUnavailable,
+        _ => ErrorCode::DiskFull,
+    };
+    Error::Transfer {
+        code: code.as_str().to_owned(),
+        status: None,
+    }
+}
+
+#[test]
+fn distinguish_full_volume_from_unavailable_storage() {
+    for (tag, expected) in [
+        ("storage_full", "DISK_FULL"),
+        ("storage_unavailable", "STORAGE_UNAVAILABLE"),
+    ] {
+        assert!(matches!(storage_failure(Some(tag)),
+            Error::Transfer { code, status: None } if code == expected));
+    }
 }
 
 #[cfg(all(test, unix))]
