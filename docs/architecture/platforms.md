@@ -43,3 +43,10 @@ Swift can wrap that ABI through a module map or generated UniFFI bindings. Packa
 After the x86-64 build, run `python3 scripts/android_runtime.py` with adb pointed at a disposable API 34 emulator. The lab executes the HTTP, torrent and queue suites, forwards one local HTTP port and tests separate CLI processes, an exclusive lock, pause, restart and checksum verification. It uses a temporary directory under /data/local/tmp. The adb shell user and emulator cannot establish app sandbox, hardware or older API compatibility.
 
 The exploratory CI job cross-links an ARM64 CLI using the Windows runner and cross-builds the Rust library for iOS using an Apple runner. A successful compile does not exercise device behavior, signing or an app lifecycle.
+
+The registry version of librqbit-dualstack-sockets 0.7.0 selects a Linux socket method on iOS. The [Apple interface patch](../../vendor/librqbit-dualstack-sockets/MGL_PATCH.md) uses the interface index on Apple platforms. To consume the torrent feature on iOS, add this override in the consuming root manifest and verify the selected version with Cargo.
+
+```toml
+[patch.crates-io]
+librqbit-dualstack-sockets = { path = "mgl-engine/vendor/librqbit-dualstack-sockets" }
+```
