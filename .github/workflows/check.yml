@@ -33,3 +33,13 @@ jobs:
       - run: cargo fmt -p mgl-policy --check
       - run: cargo clippy --locked -p mgl-policy --all-targets -- -D warnings
       - run: cargo test --locked -p mgl-policy
+  discovery:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt -p mgl-feeds -p mgl-sniffer --check
+      - run: cargo test --locked -p mgl-feeds -p mgl-sniffer

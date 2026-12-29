@@ -1,0 +1,9 @@
+[package]
+name = "mgl-sniffer"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "Classify media URLs and response metadata without a browser"
+
+[dependencies]
+url = "2"
