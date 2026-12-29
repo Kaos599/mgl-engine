@@ -40,7 +40,7 @@ mgl remove 2
 - The default directory is `.mgl` under the current directory. Use `--state-dir` or `MGL_STATE_DIR` for a shared queue. Keep it private. Full requests are stored in plaintext. See [SECURITY.md](SECURITY.md).
 - `download`, `add` and `resume` normally try to drain all ready jobs. With an existing worker they submit and return a snapshot. Use `--enqueue` to submit only. `run` recovers interrupted work. `run --watch` waits for more jobs and future schedules. Interrupt the worker to checkpoint. A foreground worker must be running to make progress.
 - `--priority` chooses which waiting job starts first. `--not-before` takes Unix seconds. `--limit` sets a per-transfer byte rate. Global budgets divide evenly across configured slots. Set at least 16384 bytes/s per torrent slot when limiting. Use `--sha256` with an independently verified expected HTTP digest. HTTP headers and proxies are available through `-H` and `--proxy`. Avoid passing secrets through shell history.
-- Give each torrent a dedicated, trusted directory. `add` accepts a local torrent, magnet, hex info hash or a supported HTTPS torrent URL. Use `--private` for restricted discovery, `--no-dht` to disable DHT, `--sequential` to prefer piece order and `--seed` to stay active after completion.
+- Give each torrent a dedicated, trusted directory. `add` accepts a local torrent, magnet, hex info hash or a supported HTTPS torrent URL. Supply initial peer addresses with repeatable `--peer IP:PORT` and set the listener with `--listen IP:PORT`. Use `--no-trackers` or `--no-web-seeds` to control those sources. Use `--private` for restricted discovery, `--no-dht` to disable DHT, `--sequential` to prefer piece order and `--seed` to stay active after completion.
 - Wait for `active: false` after a stop. Cancellation is terminal. Removal forgets a stopped record. Neither operation deletes published files. HTTP cancellation discards private partials. Torrents retain data and resume information. Verification requires an idle worker and a completed row.
 - `--json` prints a machine-readable result. Exit 0 indicates success or accepted intent. A background job can fail later. Exit 1 indicates a transfer, storage or verification failure, 2 invalid input, 3 missing ID, 4 ownership or state conflict, and 130 a graceful interruption. Clap usage errors go to standard error.
 
@@ -76,7 +76,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-The [independent client](examples/sdk/src/main.rs) handles both protocols. Run `python3 scripts/consumer.py` to build it in a fresh project without workspace patches and download from a local server. Generate API documentation using `cargo doc -p mgl-engine --all-features --no-deps --open`.
+The [independent client](examples/sdk/src/main.rs) handles both protocols. Run `python3 scripts/consumer.py` to build it in a fresh project without workspace patches and download from a local server. Add `--git` to test the current committed revision through Cargo’s Git dependency resolver. Generate API documentation using `cargo doc -p mgl-engine --all-features --no-deps --open`.
 
 | Selectable feature | API and scope |
 | --- | --- |
