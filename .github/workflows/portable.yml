@@ -56,6 +56,21 @@ jobs:
         with:
           tool: cargo-ndk
       - run: bash scripts/android_build.sh ${{ matrix.target }}
+      - name: Reclaim NDK space after linking on the disposable emulator runner
+        if: matrix.target == 'x86_64-linux-android'
+        run: |
+          set -euo pipefail
+          # The API 34 image enforces a 7.2 GiB free-space check even
+          # with a smaller AVD data partition. adb needs no compiler.
+          sdkmanager="$ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          df -h "$HOME"
+          for ndk in "$ANDROID_SDK_ROOT"/ndk/*; do
+            [[ -f "$ndk/source.properties" ]] || continue
+            "$sdkmanager" --uninstall "ndk;$(basename "$ndk")"
+            if [[ $(df -Pm "$HOME" | awk 'NR==2 {print $4}') -ge 16000 ]]; then break; fi
+          done
+          df -h "$HOME"
+          test "$(df -Pm "$HOME" | awk 'NR==2 {print $4}')" -ge 7400
       - name: Grant the runner access to KVM
         if: matrix.target == 'x86_64-linux-android'
         run: sudo setfacl -m "u:$(id -un):rw" /dev/kvm
@@ -63,7 +78,6 @@ jobs:
         if: matrix.target == 'x86_64-linux-android'
         with:
           api-level: 34
-          disk-size: 2048M
           emulator-boot-timeout: 240
           target: google_apis
           arch: x86_64
