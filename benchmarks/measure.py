@@ -3,6 +3,7 @@ import argparse
 import http.server
 import json
 import os
+import signal
 from pathlib import Path
 import subprocess
 import sys
@@ -31,34 +32,31 @@ def trial(binary, state, origin, idle):
     origin.first = None
     before = time.monotonic()
     proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    rss, read, write = 0, 0, 0
-    base = Path("/proc") / str(proc.pid)
-    try:
-        while proc.poll() is None:
-            with open(base / "status") as f:
-                for line in f:
-                    if line.startswith("VmHWM:"):
-                        rss = max(rss, int(line.split()[1]))
-            with open(base / "io") as f:
-                io = {k: int(v) for k, v in (line.split(":") for line in f)}
-            read = max(read, io["read_bytes"])
-            write = max(write, io["write_bytes"])
-            elapsed = time.monotonic() - before
-            if idle and elapsed > 3:
-                proc.terminate()
-                break
-            if elapsed > 90:
-                proc.kill()
-                raise TimeoutError()
-            time.sleep(.01)
-    except (ProcessLookupError, FileNotFoundError):
-        pass
+    # wait4 captures the final totals even when procfs disappears at exit.
+    # Linux reports block operations in units of 512 bytes.
+    signalled = False
+    while True:
+        pid, status, usage = os.wait4(proc.pid, os.WNOHANG)
+        if pid:
+            proc.returncode = os.waitstatus_to_exitcode(status)
+            break
+        elapsed = time.monotonic() - before
+        if idle and elapsed > 3 and not signalled:
+            os.kill(proc.pid, signal.SIGTERM)
+            signalled = True
+        if elapsed > (15 if idle else 90):
+            proc.kill()
+            proc.wait()
+            raise TimeoutError()
+        time.sleep(.01)
     stdout, stderr = proc.communicate(timeout=10)
     elapsed = time.monotonic() - before
     assert proc.returncode == (130 if idle else 0), (stdout, stderr)
     if not idle:
         assert (state / "payload").read_bytes() == BODY
-    result = dict(elapsed_s=elapsed, rss_kib=rss, read_bytes=read, write_bytes=write)
+    result = dict(elapsed_s=elapsed, rss_kib=usage.ru_maxrss,
+                  read_bytes=usage.ru_inblock*512, write_bytes=usage.ru_oublock*512,
+                  cpu_s=usage.ru_utime+usage.ru_stime)
     if not idle:
         result.update(mib_s=len(BODY)/1048576/elapsed, headers_s=origin.first-before)
     return result
@@ -69,12 +67,8 @@ def measure(binary, idle):
         origin.delay = 0
         origin.ranges = []
         threading.Thread(target=origin.serve_forever, daemon=True).start()
-        before = os.times()
         try:
-            result = trial(binary, Path(tmp), origin, idle)
-            after = os.times()
-            result.update(cpu_s=after.children_user+after.children_system-before.children_user-before.children_system)
-            return result
+            return trial(binary, Path(tmp), origin, idle)
         finally:
             origin.shutdown()
 

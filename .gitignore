@@ -25,3 +25,6 @@ rustc-ice-*.txt
 
 .cache/
 .mgl/
+
+# Python benchmark and lab imports
+__pycache__/
