@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fixed a race that could leave a torrent waiter asleep after the last piece completed. Added a Linux cross-client recovery check with a pinned libtorrent wheel.
 - Extracted Maglev v1.8 HTTP, BitTorrent, media and scheduler components into portable Rust crates.
 - Added an asynchronous job API, SQLite queue, structured events, exclusive foreground worker and standalone CLI.
 - Ported feed matching rules, added media classification and isolated optional playback and service clients.

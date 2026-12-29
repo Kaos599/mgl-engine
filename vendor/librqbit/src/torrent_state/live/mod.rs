@@ -1031,10 +1031,11 @@ impl TorrentStateLive {
     }
 
     pub async fn wait_until_completed(&self) {
-        if self.is_finished() {
-            return;
+        let (finished, changed) =
+            super::notification::observe(&self.finished_notify, || self.is_finished());
+        if !finished {
+            changed.await;
         }
-        self.finished_notify.notified().await;
     }
 
     pub fn pause(&self) -> anyhow::Result<TorrentStatePaused> {

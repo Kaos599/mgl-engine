@@ -31,6 +31,17 @@ jobs:
           python3 scripts/http_interop.py target/debug/mgl
           python3 scripts/soak.py target/debug/mgl --cycles 2
         if: matrix.os == 'ubuntu-latest'
+      - uses: actions/setup-python@v6
+        if: matrix.os == 'ubuntu-latest'
+        with:
+          python-version: '3.12'
+      - name: Check recovery and bounded seeding with a second BitTorrent implementation
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          python -m venv "$RUNNER_TEMP/peer"
+          peer="$RUNNER_TEMP/peer/bin/python"
+          "$peer" -m pip install --only-binary=:all: --require-hashes -r scripts/consumer_lab/peer-requirements.txt
+          "$peer" scripts/independent_peer.py target/debug/mgl
       - run: cargo test --locked -p mgl-cli -p mgl-engine -p mgl-torrent -p mgl-streaming
       - run: cargo test --locked -p mgl-http --test standalone
         if: runner.os != 'Linux'

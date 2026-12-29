@@ -13,6 +13,7 @@ Use [Maglev 1.8 final](https://github.com/Kaos599/Maglev/releases/tag/v1.8), com
 - [x] Port the formal suite and model worker ownership. Add platform matrices, dependency checks, controlled servers and peer fixtures.
 - [x] Review queue and protocol behavior separately. Cover damaged requests, publication replay, concurrent controls, private discovery, piece repair and database write refusal.
 - [x] Establish baseline harnesses and record raw results in [benchmarks](benchmarks/). Use the [parity matrix](PARITY.md) to distinguish implemented behavior from open verification.
+- [x] Subscribe to torrent state broadcasts before observing state. Reproduce the lost wake-up deterministically and exercise cross-client repair in Linux CI.
 - [x] Check a real 4,097 MiB transfer, two independent consumer resolutions, repeated network holds and three process kills. Record optimized CI comparisons.
 - [x] Replace the worker’s timer-dependent completion path with directly awaited task results in [#5](https://github.com/Kaos599/mgl-engine/pull/5). Keep sampling for external commands and intermediate progress.
 - [x] Reproduce file-size and descriptor exhaustion and correct HTTP checkpoint admission in [#6](https://github.com/Kaos599/mgl-engine/pull/6).

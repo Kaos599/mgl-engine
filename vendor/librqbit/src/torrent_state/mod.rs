@@ -1,5 +1,6 @@
 pub mod initializing;
 pub mod live;
+mod notification;
 pub mod paused;
 pub mod stats;
 mod streaming;
@@ -748,25 +749,28 @@ impl ManagedTorrent {
         resp
     }
 
+    fn observe_state<T>(
+        &self,
+        read: impl FnOnce(&ManagedTorrentState) -> T,
+    ) -> (T, tokio::sync::futures::Notified<'_>) {
+        notification::observe(&self.state_change_notify, || self.with_state(read))
+    }
+
     #[inline(never)]
     pub fn wait_until_initialized(&self) -> BoxFuture<'_, anyhow::Result<()>> {
         async move {
             // TODO: rewrite, this polling is horrible
             loop {
-                let done = self.with_state(|s| match s {
+                let (done, changed) = self.observe_state(|s| match s {
                     ManagedTorrentState::Initializing(_) => Ok(false),
                     ManagedTorrentState::Error(e) => bail!("{:?}", e),
                     ManagedTorrentState::None => bail!("bug: torrent state is None"),
                     _ => Ok(true),
-                })?;
-                if done {
+                });
+                if done? {
                     return Ok(());
                 }
-                let _ = timeout(
-                    Duration::from_millis(100),
-                    self.state_change_notify.notified(),
-                )
-                .await;
+                let _ = timeout(Duration::from_millis(100), changed).await;
             }
         }
         .boxed()
@@ -777,18 +781,18 @@ impl ManagedTorrent {
         async move {
             // TODO: rewrite, this polling is horrible
             let live = loop {
-                let live = self.with_state(|s| match s {
+                let (live, changed) = self.observe_state(|s| match s {
                     ManagedTorrentState::Initializing(_) | ManagedTorrentState::Paused(_) => {
                         Ok(None)
                     }
                     ManagedTorrentState::Live(l) => Ok(Some(l.clone())),
                     ManagedTorrentState::Error(e) => bail!("{:?}", e),
                     ManagedTorrentState::None => bail!("bug: torrent state is None"),
-                })?;
-                if let Some(live) = live {
+                });
+                if let Some(live) = live? {
                     break live;
                 }
-                let _ = timeout(Duration::from_secs(1), self.state_change_notify.notified()).await;
+                let _ = timeout(Duration::from_secs(1), changed).await;
             };
 
             live.wait_until_completed().await;
