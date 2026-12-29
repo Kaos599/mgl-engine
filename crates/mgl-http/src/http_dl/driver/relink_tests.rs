@@ -16,6 +16,23 @@ static IF_RANGES: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new
 static BARE_FILL: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(7);
 static BARE_LEN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(LEN);
 
+/// A slow probe stays in flight until the test installs the competing change.
+/// Hold only the first request so subsequent range comparisons run normally.
+#[derive(Default)]
+struct ProbeGate {
+    claimed: std::sync::atomic::AtomicBool,
+    started: tokio::sync::Notify,
+    release: tokio::sync::Notify,
+}
+
+impl ProbeGate {
+    async fn wait_for_probe(&self) {
+        tokio::time::timeout(std::time::Duration::from_secs(15), self.started.notified())
+            .await
+            .expect("slow probe never reached the loopback server");
+    }
+}
+
 /// `/same.bin`: the stored file (ETag "v1"), resumable. `/other.bin`: another file (other size and ETag).
 /// `/stuck.bin`: the stored file, but the server can't continue (no ranges). `/lm.bin`: a mirror that sends a
 /// weak ETag and the stored Last-Modified. `/lm-other.bin`: the same size with another Last-Modified and other
@@ -24,7 +41,7 @@ static BARE_LEN: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize
 /// `/mirror-stuck.bin`: another ETag and no ranges. `/split-mirror.bin` is `/mirror.bin` for the split test,
 /// `/unsynced-mirror.bin` for the one whose part file can't be synced.
 /// The stored bytes are all 7; a file of other bytes is all 9. Any other path is the stored file.
-async fn answer(mut sock: TcpStream) -> std::io::Result<()> {
+async fn answer(mut sock: TcpStream, gate: Arc<ProbeGate>) -> std::io::Result<()> {
     let mut buf = Vec::new();
     let mut chunk = [0u8; 2048];
     loop {
@@ -39,9 +56,9 @@ async fn answer(mut sock: TcpStream) -> std::io::Result<()> {
     }
     let text = String::from_utf8_lossy(&buf).into_owned();
     let path = text.split_whitespace().nth(1).unwrap_or("/").to_string();
-    // `/slow-…`: the stored file, answered late, so a test can act while a link to it is probed.
-    if path.starts_with("/slow-") {
-        tokio::time::sleep(std::time::Duration::from_millis(600)).await;
+    if path.starts_with("/slow-") && !gate.claimed.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        gate.started.notify_one();
+        tokio::time::timeout(std::time::Duration::from_secs(15), gate.release.notified()).await?;
     }
     let range = text
         .lines()
@@ -136,6 +153,12 @@ async fn answer(mut sock: TcpStream) -> std::io::Result<()> {
 }
 
 async fn serve() -> u16 {
+    serve_with_probe_gate().await.0
+}
+
+async fn serve_with_probe_gate() -> (u16, Arc<ProbeGate>) {
+    let gate = Arc::new(ProbeGate::default());
+    let server_gate = gate.clone();
     let listener = TcpListener::bind(("127.0.0.1", 0)).await.unwrap();
     let port = listener.local_addr().unwrap().port();
     tokio::spawn(async move {
@@ -143,12 +166,13 @@ async fn serve() -> u16 {
             let Ok((sock, _)) = listener.accept().await else {
                 return;
             };
+            let gate = server_gate.clone();
             tokio::spawn(async move {
-                let _ = answer(sock).await;
+                let _ = answer(sock, gate).await;
             });
         }
     });
-    port
+    (port, gate)
 }
 
 fn tmp(tag: &str) -> PathBuf {
@@ -2170,7 +2194,8 @@ async fn a_link_pasted_while_a_kept_link_is_probed_wins_and_the_kept_link_change
     // A restart couldn't give this download its kept link (the Keystore failed for a moment). Kotlin gives it back
     // later; while that link is probed you paste a link to the same file. Yours is taken, and the kept link, checked
     // again in the step that would take it, is refused and changes nothing.
-    let (dir, port) = (tmp("kept-race"), serve().await);
+    let dir = tmp("kept-race");
+    let (port, gate) = serve_with_probe_gate().await;
     let d = build(&dir, &[]);
     put(&d, &dir, port, State::NeedsLink);
     {
@@ -2193,7 +2218,7 @@ async fn a_link_pasted_while_a_kept_link_is_probed_wins_and_the_kept_link_change
             .await
         })
     };
-    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+    gate.wait_for_probe().await;
     d.refresh_url(
         "dl_a",
         &format!("http://127.0.0.1:{port}/same.bin?token=pasted"),
@@ -2201,6 +2226,7 @@ async fn a_link_pasted_while_a_kept_link_is_probed_wins_and_the_kept_link_change
     )
     .await
     .unwrap();
+    gate.release.notify_one();
     let e = given.await.unwrap().unwrap_err();
     assert_eq!(e.code, ErrorCode::InvalidState);
     let r = rec(&d);
@@ -3049,7 +3075,8 @@ async fn duplicate_keep_both_reserves_disk_and_pending_names_and_allows_rename()
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn duplicate_resume_rechecks_after_network_wait() {
-    let (dir, port) = (tmp("duplicate-stale"), serve().await);
+    let dir = tmp("duplicate-stale");
+    let (port, gate) = serve_with_probe_gate().await;
     let d = build(&dir, &[]);
     put(&d, &dir, port, State::Paused(PauseReason::User));
     let url = format!("http://127.0.0.1:{port}/slow-duplicate.bin");
@@ -3060,8 +3087,9 @@ async fn duplicate_resume_rechecks_after_network_wait() {
     let copy = d.clone();
     let check =
         tokio::spawn(async move { copy.refresh_url("dl_a", &url, &opts.to_string()).await });
-    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+    gate.wait_for_probe().await;
     d.update("dl_a", |r, _| r.state = State::Downloading);
+    gate.release.notify_one();
     assert_eq!(
         check.await.unwrap().unwrap_err().code,
         ErrorCode::InvalidState
@@ -3180,7 +3208,8 @@ async fn duplicate_failed_install_preserves_the_original() {
 
 #[tokio::test]
 async fn duplicate_resume_rejects_a_new_destination_owner() {
-    let (dir, port) = (tmp("duplicate-owner"), serve().await);
+    let dir = tmp("duplicate-owner");
+    let (port, gate) = serve_with_probe_gate().await;
     let d = build(&dir, &[]);
     put(&d, &dir, port, State::Paused(PauseReason::User));
     let url = format!("http://127.0.0.1:{port}/slow-claim.bin");
@@ -3192,12 +3221,13 @@ async fn duplicate_resume_rejects_a_new_destination_owner() {
     let copy = d.clone();
     let check =
         tokio::spawn(async move { copy.refresh_url("dl_a", &url, &opts.to_string()).await });
-    tokio::time::sleep(std::time::Duration::from_millis(150)).await;
+    gate.wait_for_probe().await;
     let mut other = rec(&d);
     other.id = "dl_b".into();
     other.url = "https://example.test/other".into();
     other.name = "proposed.bin".into();
     d.inner.lock().records.insert(other.id.clone(), other);
+    gate.release.notify_one();
     assert_eq!(
         check.await.unwrap().unwrap_err().code,
         ErrorCode::InvalidState
