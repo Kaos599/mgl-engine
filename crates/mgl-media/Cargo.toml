@@ -1,0 +1,15 @@
+[package]
+name = "mgl-media"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+description = "Maglev's portable subtitle, Ogg Opus and MP4 processing primitives"
+
+[features]
+default = ["media"]
+subtitles = []
+media = ["subtitles", "dep:serde", "dep:serde_json"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"], optional = true }
+serde_json = { version = "1", optional = true }
