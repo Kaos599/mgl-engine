@@ -585,7 +585,7 @@ fn indexers(f: &mut Frame, a: &App) {
         footer(
             f,
             a,
-            "Space Toggle  D Public defaults  Enter Edit",
+            "Space Toggle D Public defaults Enter Edit",
             p.warning
                 .unwrap_or("Selections are saved for future sessions."),
         );

@@ -630,7 +630,10 @@ impl App {
 
     fn switch(&mut self, tab: Tab) {
         // A tab change is temporary. Never treat a draft as a submitted search.
-        if self.mode == Mode::Query && !self.editor.value.is_empty() {
+        if self.mode == Mode::Query
+            && tab != Tab::Search
+            && (!self.query.is_empty() || !self.editor.value.is_empty())
+        {
             self.pending_query = Some(std::mem::take(&mut self.editor));
         }
         self.tab = tab;

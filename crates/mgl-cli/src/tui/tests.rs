@@ -482,6 +482,11 @@ async fn landing_shortcuts_and_draft_survive_a_settings_detour() {
     keys(&mut app, &[Key::Tab, Char('i'), Enter]);
     assert_eq!(app.editor.value, "draft");
     assert!(app.query.is_empty() && app.search.is_none());
+    app.query = "prior title".to_owned();
+    ctrl(&mut app, 'u');
+    keys(&mut app, &[Key::F(2), Enter]);
+    assert!(app.editor.value.is_empty());
+    assert!(app.search.is_none());
     ctrl(&mut app, 'u');
     paste(&mut app, "https://example.org/image.torrent?data=1");
     keys(&mut app, &[Enter]);

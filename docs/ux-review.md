@@ -29,7 +29,7 @@ This keyboard walkthrough asks 50 practical questions about the native terminal 
 
 | # | Practical question | Findability | Answer and path | Evidence |
 | --- | --- | --- | --- | --- |
-| 11 | How do I check who will receive my title before sending it? | Visible | The landing count omits names. Use F2 to inspect enabled indexers before submitting. Enter returns with your draft. Only eligible enabled sources receive the query. | Inspect `landing`, `indexers` and `find` |
+| 11 | How do I check who will receive my title before sending it? | Visible | The landing count omits names. Use F2 to inspect enabled indexers before submitting. Enter returns with your draft. Only eligible enabled sources receive the query. | PTY small, inspect `landing`, `indexers` and `find` |
 | 12 | Can I turn off every search provider? | Visible | In Indexers, Space toggles each source. With zero enabled, submitting a title prompts for a source and sends no search. | PTY disabled |
 | 13 | How do I restore the original providers? | Visible | Press D in Indexers. This immediately saves the six defaults, including public sources. Enter returns to query editing. | PTY settings and disabled, inspect `step` |
 | 14 | Can I add my own Torznab server from Settings? | Outside | Set `MGL_TORZNAB_HOME_URL` and `MGL_TORZNAB_HOME_KEY` privately, restart, then enable `torznab:home` under Indexers. | PTY disabled uses a local endpoint, [provider setup](search.md) |

@@ -420,7 +420,7 @@ class Terminal(unittest.TestCase):
                  "--sha256", hashlib.sha256(BODY).hexdigest())
         self.launch("tui", "--downloads", self.downloads, "--no-motion", rows=16, cols=46)
         self.send("draft\x1bOQ")
-        self.expect("D Public defaults")
+        self.expect("Enter Edit")
         self.send("\r")
         self.expect("draft")
         self.send("\x15\x1bOP")
