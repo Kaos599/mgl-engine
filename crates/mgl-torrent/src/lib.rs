@@ -13,12 +13,15 @@ use librqbit::{
 };
 use serde::{Deserialize, Serialize};
 use std::{net::SocketAddr, num::NonZeroU32, path::Path, sync::Arc, time::Duration};
-use tokio::{io::AsyncReadExt, time::timeout};
+use tokio::time::timeout;
 pub use tokio_util::sync::CancellationToken;
 
 mod guarded;
 mod seeding;
 pub mod source;
+#[cfg(test)]
+#[path = "../benchmarks/startup.rs"]
+mod startup;
 mod storage;
 mod web;
 
@@ -74,15 +77,20 @@ async fn read_meta(path: &Path) -> Result<Bytes> {
 }
 
 async fn read_bounded(path: &Path, max: usize) -> Result<Bytes> {
-    ensure!(
-        tokio::fs::symlink_metadata(path).await?.is_file(),
-        "expected a regular metadata file"
-    );
-    let mut reader = tokio::fs::File::open(path).await?.take(max as u64 + 1);
-    let mut bytes = Vec::new();
-    reader.read_to_end(&mut bytes).await?;
-    ensure!(bytes.len() <= max, "torrent metadata too large");
-    Ok(bytes.into())
+    // Metadata is small and local. Dispatch once for the entire bounded read.
+    let path = path.to_owned();
+    tokio::task::spawn_blocking(move || {
+        use std::io::Read;
+        let metadata = std::fs::symlink_metadata(&path)?;
+        ensure!(metadata.is_file(), "expected a regular metadata file");
+        let mut reader = std::fs::File::open(path)?.take(max as u64 + 1);
+        // File size is only a hint. Always check the bytes actually read.
+        let mut bytes = Vec::with_capacity(metadata.len().min(max as u64) as usize + 1);
+        reader.read_to_end(&mut bytes)?;
+        ensure!(bytes.len() <= max, "torrent metadata too large");
+        Ok(bytes.into())
+    })
+    .await?
 }
 
 fn parse(raw: &str) -> Result<source::Source> {
@@ -283,7 +291,7 @@ async fn transfer(
                         .get_or_insert_default()
                         .extend(m.trackers.clone());
                 }
-                opts.web_seeds = Some(web::web_seeds_for(&m.web_seeds, &bytes));
+                opts.web_seeds = Some(web::web_seeds_for(&m.web_seeds, &meta.url_list));
                 opts.replace_web_seeds = true;
             }
             source::Source::File(p) if resume && Path::new(p).try_exists()? => ensure!(
@@ -292,7 +300,7 @@ async fn transfer(
             ),
             _ => (),
         }
-        let info = storage::inspect(output, &bytes, opts.only_files.as_deref(), resume)?;
+        let info = storage::inspect(output, meta.info.data, opts.only_files.as_deref(), resume)?;
         if info.info().private {
             opts.initial_peers = None;
             opts.trackers = None;
@@ -389,6 +397,23 @@ pub async fn verify(source: &str, output: &Path, options: &Options) -> Result<()
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn metadata_read_enforces_actual_limit_and_file_type() -> Result<()> {
+        let root = tempfile::tempdir()?;
+        let path = root.path().join("source");
+        std::fs::write(&path, b"1234")?;
+        assert_eq!(read_bounded(&path, 4).await?.as_ref(), b"1234");
+        assert!(read_bounded(&path, 3).await.is_err());
+        assert!(read_bounded(root.path(), 4).await.is_err());
+        #[cfg(unix)]
+        {
+            let alias = root.path().join("alias");
+            std::os::unix::fs::symlink(&path, &alias)?;
+            assert!(read_bounded(&alias, 4).await.is_err());
+        }
+        Ok(())
+    }
+
     #[test]
     fn small_limits_do_not_disconnect_peers() {
         assert_eq!(limit(0), None);

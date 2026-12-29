@@ -54,3 +54,9 @@ python3 crates/mgl-torrent/benchmarks/compare.py ../Maglev --mib 64 --rounds 9
 ```
 
 The [ae309ee run](release-ae309ee.json) completed nine optimized rounds on Linux x86-64 with rustc 1.101.0 and an AMD EPYC 9V74. The extracted protocol initialized in 539 µs versus 575 µs for the original. The public MGL adapter took 1,722 µs. Its offline recheck reached verified completion in 47.856 ms versus 47.321 ms for Maglev. See the [report](../../REPORT.md) for the full comparison and interpretation.
+
+## Local metadata stages
+
+Run `cargo test --locked --release -p mgl-torrent --lib startup::local_file_stages -- --ignored --nocapture` on an idle host. The [probe](../../crates/mgl-torrent/benchmarks/startup.rs) alternates 12 pairs for each of two generated v1 metadata files. Their piece tables describe 64 MiB and 16 GiB layouts at 256 KiB per piece. The probe writes only metadata. It times directory creation and locking, a bounded local read, parsing and path validation, then writing and publishing the checksummed resume record with the production durability calls. Every saved record is loaded and compared after timing.
+
+The previous path recreates the Tokio read and repeated decode from 05be8e4. Both cases use the same validation, storage and runtime code. Compare medians within each layout. These warm local file measurements exclude session setup, peers, payload creation and the initial piece check. Use the separate three-way transfer fixture for end-to-end results. The probe reports nanoseconds without imposing timing assertions.
