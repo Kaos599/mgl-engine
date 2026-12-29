@@ -460,7 +460,14 @@ impl App {
     }
     fn direct(&mut self, source: String, k: Kind) {
         let http = k == Kind::Http;
-        let label = if http {
+        let label = if http
+            && source
+                .split(['?', '#'])
+                .next()
+                .is_some_and(|path| path.to_ascii_lowercase().ends_with(".torrent"))
+        {
+            "HTTP · saves the .torrent file only".into()
+        } else if http {
             classify(
                 &source,
                 if self.tab == Tab::Media && self.mode == Mode::List {
@@ -946,6 +953,10 @@ impl App {
             if matches!(k, Key::Esc | Key::Char('?' | 'q') | Key::Enter | Key::F(1)) {
                 self.mode = self.previous;
             }
+            return Ok(());
+        }
+        if k == Key::F(2) && matches!(self.mode, Mode::Query | Mode::List) {
+            self.switch(Tab::Indexers);
             return Ok(());
         }
         if k == Key::F(1)

@@ -470,13 +470,20 @@ async fn landing_shortcuts_and_draft_survive_a_settings_detour() {
         let screen: String = buffer.content.iter().map(|cell| cell.symbol()).collect();
         assert!(screen.contains("Enter Search or browse · Tab Transfers"));
         assert!(screen.contains("Shift+Tab Settings · F1 Keys · Ctrl+C Quit"));
-        assert!(screen.contains("6 indexers · 0 active · 0 transfers"));
+        assert!(screen.contains("F2 6 indexers · 0 active · 0 transfers"));
     }
     paste(&mut app, "draft");
-    keys(&mut app, &[Left, BackTab, Key::Tab]);
+    keys(&mut app, &[Key::F(2)]);
+    assert_eq!(app.tab, Tab::Indexers);
+    assert!(render(&app, Mode::List).contains("D Public defaults"));
+    keys(&mut app, &[Enter, Left, BackTab, Key::Tab]);
     assert_eq!(app.editor.value, "draft");
     assert_eq!(app.editor.at, 4);
     keys(&mut app, &[Key::Tab, Char('i'), Enter]);
     assert_eq!(app.editor.value, "draft");
     assert!(app.query.is_empty() && app.search.is_none());
+    ctrl(&mut app, 'u');
+    paste(&mut app, "https://example.org/image.torrent?data=1");
+    keys(&mut app, &[Enter]);
+    assert!(render(&app, Mode::Filename).contains("saves the .torrent file only"));
 }

@@ -419,7 +419,11 @@ class Terminal(unittest.TestCase):
         self.cli("download", self.base + "/payload.bin", "--output", path, "--enqueue",
                  "--sha256", hashlib.sha256(BODY).hexdigest())
         self.launch("tui", "--downloads", self.downloads, "--no-motion", rows=16, cols=46)
-        self.send("\x1bOP")
+        self.send("draft\x1bOQ")
+        self.expect("D Public defaults")
+        self.send("\r")
+        self.expect("draft")
+        self.send("\x15\x1bOP")
         self.expect("Keyboard guide")
         self.send("\x1b[B" * 10)
         self.expect("Quit list / quit now")

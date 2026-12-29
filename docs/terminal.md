@@ -15,7 +15,7 @@ The default output folder is `~/Downloads/Maglev`. The default state directory i
 
 The first field accepts a title, HTTP(S) link, magnet, 40-digit hexadecimal BitTorrent v1 hash or local torrent path. Press Enter with an empty field to browse sample titles. Selecting one searches eligible sources. For a direct transfer, review its name and destination before pressing Enter to queue. Use a single filename for HTTP and a dedicated folder name for torrents. Existing files stay protected. A URL to a torrent file in this field is an HTTP download. Use `maglev add` for supported remote torrent sources.
 
-Press **Esc** to leave a field, **F1** for shortcuts, **Tab** or **Shift+Tab** to change tabs and **Ctrl+C** to exit. **?** opens help in lists and empty fields. In lists use arrows, J/K, Home/End and Page Up/Down. **Q** quits from a list. Text fields support arrows, Home/End, Backspace, Delete, Ctrl+U to clear and single-line paste up to 8192 bytes.
+Press **F2** in Search to review providers before sending a title. Press **Enter** in Indexers to return with the draft intact. Switching tabs preserves an unfinished title. Press **Esc** to discard it and leave a field, **F1** for shortcuts, **Tab** or **Shift+Tab** to change tabs and **Ctrl+C** to exit. **?** opens help in lists and empty fields. In lists use arrows, J/K, Home/End and Page Up/Down. **Q** quits from a list. Text fields support arrows, Home/End, Backspace, Delete, Ctrl+U to clear and single-line paste up to 8192 bytes.
 
 ## Search and indexers
 

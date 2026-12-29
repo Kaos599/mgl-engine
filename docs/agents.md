@@ -9,15 +9,15 @@ desktop terminal opens the [terminal interface](terminal.md).
 ## Install and check the binary
 
 Choose one installer for a verified local tarball matching your system.
-These examples target Linux x86-64 with glibc. They require no registry
+These examples target Linux x86-64 with a static musl build. They require no registry
 publication or install scripts.
 
 ```sh
-npm install -g --ignore-scripts ./kaos599-maglev-linux-x64-gnu-0.1.0.tgz
+npm install -g --ignore-scripts ./kaos599-maglev-linux-x64-musl-0.1.0.tgz
 ```
 
 ```sh
-bun add -g --ignore-scripts ./kaos599-maglev-linux-x64-gnu-0.1.0.tgz
+bun add -g --ignore-scripts ./kaos599-maglev-linux-x64-musl-0.1.0.tgz
 ```
 
 Alternatively, build from a reviewed checkout using current stable Rust, a

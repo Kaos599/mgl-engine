@@ -141,20 +141,22 @@ fn landing(f: &mut Frame, a: &App) {
     }
     let active = a.snapshot.jobs.iter().filter(|j| j.active).count();
     let status = if a.snapshot.config.offline {
-        "Offline".into()
+        "Indexers offline".into()
     } else if a.prefs.indexers.len() == 1 {
         "1 indexer".into()
     } else {
         format!("{} indexers", a.prefs.indexers.len())
     };
-    line(
-        f,
-        y + u16::from(tall),
-        format!(
-            "{status} · {active} active · {} transfers",
-            a.snapshot.jobs.len()
-        ),
-        MUTED,
+    let count = a.snapshot.jobs.len();
+    let noun = if count == 1 { "transfer" } else { "transfers" };
+    let summary = format!("{status} · {active} active · {count} {noun}");
+    let status_line = Line::from(vec![
+        Span::styled("F2 ", Style::new().fg(CYAN).bold()),
+        Span::styled(summary, Style::new().fg(MUTED)),
+    ]);
+    f.render_widget(
+        status_line.centered(),
+        Rect::new(0, y + u16::from(tall), w, 1),
     );
     let input = y + if tall { 3 } else { 2 };
     field(
@@ -184,6 +186,8 @@ fn landing(f: &mut Frame, a: &App) {
     );
     if !a.notice.is_empty() {
         line(f, h - 1, &a.notice, AMBER)
+    } else if !a.editor.value.is_empty() {
+        line(f, h - 2, "Ctrl+U Clear · Esc List shortcuts", MUTED);
     } else if h >= 22 {
         line(
             f,
@@ -314,7 +318,11 @@ fn results(f: &mut Frame, a: &App) {
             f,
             a,
             "S Sort  C Category  I Indexers  T Jobs",
-            "Esc cancels a search",
+            if a.search.is_some() {
+                "Esc cancels a search"
+            } else {
+                "Review your title before sending."
+            },
         );
         return;
     }
@@ -497,8 +505,16 @@ fn transfers(f: &mut Frame, a: &App) {
         a,
         if w >= 68 {
             "P Pause  R Resume  X Cancel  V Verify  D Remove  W Start worker"
+        } else if jobs.is_empty() {
+            "A Add transfer  W Start worker"
         } else {
-            "P Pause  R Resume  X Cancel  V Verify"
+            match jobs.get(a.at[1]).map(|j| j.state) {
+                Some(State::Complete) => "V Verify  D Remove  W Start worker",
+                Some(State::Cancelled) => "D Remove  W Start worker",
+                Some(State::Running) => "P Pause  X Cancel",
+                Some(State::Queued) => "W Start worker  P Pause  X Cancel",
+                _ => "R Resume  X Cancel  D Remove  W Start",
+            }
         },
         &context,
     )
@@ -569,7 +585,7 @@ fn indexers(f: &mut Frame, a: &App) {
         footer(
             f,
             a,
-            "Space Toggle  D Defaults  Enter Edit query",
+            "Space Toggle  D Public defaults  Enter Edit",
             p.warning
                 .unwrap_or("Selections are saved for future sessions."),
         );
@@ -632,7 +648,7 @@ pub(super) const HELP: [&str; 17] = [
     "/                  Edit search",
     "A                  Add link or torrent",
     "Ctrl+U             Clear input",
-    "I                  Choose indexers",
+    "F2 / I             Choose indexers",
     "S / C              Sort / category",
     "[ / ]              Previous / next page",
     "Space / D          Mark / review batch",

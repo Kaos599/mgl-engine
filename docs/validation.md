@@ -55,7 +55,7 @@ List shortcuts accept lowercase and uppercase. In a field, printable keys enter 
 
 | Screen or mode | Controls | Expected result and evidence |
 | --- | --- | --- |
-| First launch and Search field | Type or paste, Enter, Tab, Shift+Tab, Esc | UI and PTY check the train, initial cursor, transfers, settings, suggestions, direct transfer recognition and field dismissal. |
+| First launch and Search field | Type or paste, Enter, F2 for Indexers, Tab, Shift+Tab, Esc | UI and PTY check the train, initial cursor, transfers, settings, suggestions, direct transfer recognition and field dismissal. |
 | Global navigation | Tab / Shift+Tab in lists, search or URL input. Left / Right in lists. /, A, T, I, M, comma | UI and PTY exercise Search, Add, Transfers, Indexers, Media and Settings. |
 | Lists and menus | Up / Down or K / J, Page Up / Down, Home / End, Enter | UI and PTY exercise selection, eight-row jumps, bounds and activation. |
 | Text editing | Left / Right, Home / End, Backspace, Delete, Ctrl+U, bracketed paste | UI checks Unicode-safe edits and rejection of control characters, multiple lines and inputs over 8192 bytes. Pasting into a list opens Search. |
@@ -95,4 +95,4 @@ UI tests reload the state directory. PTY tests read saved values through a separ
 
 ## Platform boundary
 
-[CI](../.github/workflows/portable.yml) runs the Unix PTY harness on Linux x86-64, Linux Arm64 and both Mac architectures. Windows x64 runs native process and headless rendering tests. Interactive Windows console behavior requires separate validation. Windows Arm64 and the iOS engine are build checks. Android uses the headless binary, with an x86-64 emulator check alongside Arm builds. Only claim npm and Bun installation for a native artifact tested on the matching host. Live provider availability and public torrent swarms are outside the deterministic test suite.
+[CI](../.github/workflows/portable.yml) runs the Unix PTY harness on Linux x86-64, Linux Arm64 and both Mac architectures. Windows x64 runs native process and headless rendering tests. The separate [desktop package jobs](../.github/workflows/desktop.yml) exercise release builds, both installers and Unix PTYs or Windows ConPTY on x64 and Arm64. The iOS engine has a build check. Android uses the headless binary, with an x86-64 emulator check alongside Arm builds. Only claim npm and Bun installation for a native artifact tested on the matching host. Live provider availability and public torrent swarms are outside the deterministic test suite.
