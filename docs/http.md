@@ -59,3 +59,18 @@ Use the optional `hls` and `dash` features for their respective readers. Call `p
 - The default build excludes the optional HLS AES/CBC and DASH XML dependencies. Unit tests enable the readers via development dependencies to exercise the imported fixture suite. Build each feature separately for dependency isolation.
 
 Run `cargo test -p mgl-http --all-features` for the imported cases and `cargo test -p mgl-http --test standalone` for the public adapter. POSIX file and fault-injection tests in the driver are Unix-only. The [paired benchmark](../benchmarks/http/) exercises both protocol drivers against one loopback origin.
+
+## Local CLI interoperability lab
+
+On Linux with Python 3.11+ and OpenSSL 3, run the following from the repository root.
+
+```sh
+cargo build --locked -p mgl-cli
+python3 scripts/http_interop.py target/debug/mgl
+```
+
+Two loopback listeners serve a deterministic file directly and through a simulated HTTP proxy. The proxy answers from memory and never forwards traffic. The test uses synthetic header values, a temporary queue and a short-lived certificate. It leaves the host trust store unchanged.
+
+The first job is queued in one process and completed in another. The lab checks the range probe, three conditional ranges, SHA-256, proxy authentication and retention of origin headers through a same-origin redirect. A redirect to the literal `127.0.0.1` then exercises Maglev's direct loopback exception. The new origin must receive neither the original headers nor the proxy authorization. The lab also checks redaction in CLI output and rejection of caller-supplied `Proxy-Authorization`.
+
+For HTTPS, the proxy terminates a local CONNECT tunnel with a self-signed certificate for `localhost`. The expected outcome is a certificate alert, a failed job and no output file. This checks rejection of an untrusted issuer and the headers sent to the proxy. Successful public-CA handshakes require separate coverage.
