@@ -1,5 +1,5 @@
 //! Maglev search/dates.ts uses fixed 30-day months and 365-day years for ages.
-use chrono::NaiveDate;
+use time::Date;
 
 pub(super) fn relative(s: &str, now: i64) -> Option<i64> {
     let s = s.trim().to_ascii_lowercase();
@@ -38,7 +38,7 @@ pub(super) fn relative(s: &str, now: i64) -> Option<i64> {
 
 pub(super) fn day_month(s: &str) -> Option<i64> {
     let fields=re!(r"([0-9]{1,2})\s+([a-zа-я]{3})[a-zа-я]*\.?,?\s+([0-9]{2,4})(?:\s+([0-9]{1,2}):([0-9]{2})(?::([0-9]{2}))?)?").captures(s)?;
-    let month = match fields[2].to_lowercase().as_str() {
+    let month: u8 = match fields[2].to_lowercase().as_str() {
         "jan" | "янв" => 1,
         "feb" | "фев" => 2,
         "mar" | "мар" => 3,
@@ -58,15 +58,16 @@ pub(super) fn day_month(s: &str) -> Option<i64> {
         fields
             .get(idx)
             .map_or("0", |m| m.as_str())
-            .parse::<u32>()
+            .parse::<u8>()
             .ok()
     };
-    Some(
-        NaiveDate::from_ymd_opt(year, month, fields[1].parse().ok()?)?
-            .and_hms_opt(time(4)?, time(5)?, time(6)?)?
-            .and_utc()
-            .timestamp_millis(),
-    )
+    let date =
+        Date::from_calendar_date(year, month.try_into().ok()?, fields[1].parse().ok()?).ok()?;
+    Some(super::millis(
+        date.with_hms(time(4)?, time(5)?, time(6)?)
+            .ok()?
+            .assume_utc(),
+    ))
 }
 
 pub(super) fn iso(s: &str) -> Option<i64> {

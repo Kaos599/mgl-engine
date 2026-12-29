@@ -1,9 +1,9 @@
 //! General HTML providers from Maglev v1.8 utils/search/providers. The eight
 //! sources other than U3C3 are adaptations of prajwalch/TorrentSearch (MIT).
 use super::*;
-use chrono::Utc;
 use reqwest::Client;
 use std::collections::HashSet;
+use time::OffsetDateTime;
 
 macro_rules! re {
     ($pat:literal) => {{
@@ -134,7 +134,7 @@ pub(super) async fn search(
     };
     let url = search_url(id, ctx, &home)?;
     let body = fetch(client, Request::get(url)).await?;
-    parse(id, ctx, &body, Utc::now().timestamp_millis())
+    parse(id, ctx, &body, millis(OffsetDateTime::now_utc()))
 }
 
 fn parse(id: &str, ctx: &Context<'_>, body: &str, now: i64) -> Result<Vec<Row>, Error> {
@@ -269,7 +269,11 @@ pub(super) async fn resolve(
     let url = same_origin(ctx.base, row.detail_url.as_deref().ok_or(Error::Parse)?)?;
     let body = fetch(client, Request::get(url)).await?;
     let magnet = if id == "ext" {
-        let form = ext_form(&body, &row.info_hash, Utc::now().timestamp())?;
+        let form = ext_form(
+            &body,
+            &row.info_hash,
+            OffsetDateTime::now_utc().unix_timestamp(),
+        )?;
         let url = same_origin(ctx.base, "/ajax/getTorrentMagnet.php")?;
         let response = fetch_form(client, url, form).await?;
         let json: serde_json::Value = serde_json::from_str(&response).map_err(|_| Error::Parse)?;

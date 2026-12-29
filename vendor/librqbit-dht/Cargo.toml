@@ -53,10 +53,9 @@ package = "librqbit-buffers"
 [dependencies.bytes]
 version = "1"
 
-[dependencies.chrono]
-version = "0.4.45"
-default-features = false
-features = ["serde", "now"]
+[dependencies.time]
+version = "0.3.55"
+features = ["serde-well-known"]
 
 [dependencies.clone_to_owned]
 version = "9.1.0"

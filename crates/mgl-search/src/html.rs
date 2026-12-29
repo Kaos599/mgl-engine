@@ -349,23 +349,23 @@ fn bitsearch(part: &str) -> Option<Row> {
 }
 
 fn regional_date(id: &str, s: &str) -> Option<i64> {
-    use chrono::{Datelike, NaiveDate, Utc};
-    let midnight = |d: NaiveDate| d.and_hms_opt(0, 0, 0).unwrap().and_utc().timestamp_millis();
+    use time::{Date, OffsetDateTime, macros::format_description};
+    let midnight = |d: Date| millis(d.midnight().assume_utc());
     if id == "torrent9" {
-        let d = NaiveDate::parse_from_str(s, "%d/%m/%Y").ok()?;
+        let d = Date::parse(s, format_description!("[day]/[month]/[year]")).ok()?;
         return (d.year() > 1970).then(|| midnight(d));
     }
     if id == "x1337" {
         let cap =
             re!(r"([a-z]{3})[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:\s+'(\d{2}))?").captures(s)?;
-        let now = Utc::now();
+        let now = OffsetDateTime::now_utc();
         let year = cap
             .get(3)
             .and_then(|v| v.as_str().parse::<i32>().ok())
             .map_or(now.year(), |v| v + 2000);
         let calc = |y: i32| date(&format!("{} {} {y}", &cap[2], &cap[1]));
         let t = calc(year)?;
-        return if cap.get(3).is_none() && t > now.timestamp_millis() + 86400000 {
+        return if cap.get(3).is_none() && t > millis(now) + 86400000 {
             calc(year - 1)
         } else {
             Some(t)
@@ -377,11 +377,12 @@ fn regional_date(id: &str, s: &str) -> Option<i64> {
         .split(' ')
         .position(|s| s == month)?;
     let y = cap[3].parse::<i32>().ok()?;
-    NaiveDate::from_ymd_opt(
+    Date::from_calendar_date(
         if y < 100 { y + 2000 } else { y },
-        m as u32 + 1,
+        (m as u8 + 1).try_into().ok()?,
         cap[1].parse().ok()?,
     )
+    .ok()
     .map(midnight)
 }
 

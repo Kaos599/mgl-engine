@@ -1,8 +1,12 @@
 //! Maglev v1.8 utils/search/{text,magnet}.ts
 use super::*;
-use chrono::{DateTime, NaiveDate, NaiveDateTime};
 use regex::Regex;
 use std::sync::LazyLock;
+use time::{
+    Date, OffsetDateTime, PrimitiveDateTime,
+    format_description::well_known::{Rfc2822, Rfc3339},
+    macros::format_description,
+};
 
 pub(super) fn normalize_hash(raw: &str) -> Option<String> {
     let raw = raw.trim();
@@ -81,30 +85,39 @@ pub(super) fn build_magnet(hash: &str, name: &str, trackers: &[&str]) -> String 
     }
     out
 }
+pub(super) fn millis(t: OffsetDateTime) -> i64 {
+    t.unix_timestamp() * 1000 + i64::from(t.millisecond())
+}
 pub(super) fn date(s: &str) -> Option<i64> {
     let s = s.trim();
-    if let Ok(value) = DateTime::parse_from_rfc3339(s).or_else(|_| DateTime::parse_from_rfc2822(s))
+    if let Ok(t) =
+        OffsetDateTime::parse(s, &Rfc3339).or_else(|_| OffsetDateTime::parse(s, &Rfc2822))
     {
-        return Some(value.timestamp_millis());
+        return Some(millis(t));
     }
+    let s = s.strip_suffix(" UTC").unwrap_or(s);
     for fmt in [
-        "%Y-%m-%d %H:%M:%S",
-        "%Y-%m-%d %H:%M",
-        "%Y-%m-%dT%H:%M:%S",
-        "%Y-%m-%d %H:%M:%S UTC",
+        format_description!("[year]-[month]-[day] [hour]:[minute]:[second]"),
+        format_description!("[year]-[month]-[day]T[hour]:[minute]:[second]"),
+        format_description!("[year]-[month]-[day] [hour]:[minute]"),
+        format_description!("[year]/[month]/[day] [hour]:[minute]"),
+        format_description!("[day]/[month]/[year] [hour]:[minute]"),
     ] {
-        if let Ok(t) = NaiveDateTime::parse_from_str(s, fmt) {
-            return Some(t.and_utc().timestamp_millis());
+        if let Ok(t) = PrimitiveDateTime::parse(s, fmt) {
+            return Some(millis(t.assume_utc()));
         }
     }
-    ["%Y-%m-%d", "%b %d, %Y", "%d %b %Y", "%m/%d/%Y"]
-        .iter()
-        .find_map(|fmt| {
-            NaiveDate::parse_from_str(s, fmt)
-                .ok()?
-                .and_hms_opt(0, 0, 0)
-                .map(|t| t.and_utc().timestamp_millis())
-        })
+    for fmt in [
+        format_description!("[year]-[month]-[day]"),
+        format_description!("[month repr:short case_sensitive:false] [day padding:none], [year]"),
+        format_description!("[day padding:none] [month repr:short case_sensitive:false] [year]"),
+        format_description!("[month padding:none]/[day padding:none]/[year]"),
+    ] {
+        if let Ok(d) = Date::parse(s, fmt) {
+            return Some(millis(d.midnight().assume_utc()));
+        }
+    }
+    None
 }
 
 pub(super) fn parse_size(s: &str) -> Option<u64> {

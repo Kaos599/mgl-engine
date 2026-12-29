@@ -123,8 +123,7 @@ fn cells(row: &str) -> Vec<String> {
 
 fn china_time(cell: &str) -> Option<i64> {
     let value = field(cell, re!(r"([0-9]{4}/[0-9]{2}/[0-9]{2} [0-9]{2}:[0-9]{2})"))?;
-    let wall_time = chrono::NaiveDateTime::parse_from_str(value, "%Y/%m/%d %H:%M").ok()?;
-    Some(wall_time.and_utc().timestamp_millis() - 8 * 3_600_000)
+    Some(date(value)? - 8 * 3_600_000)
 }
 
 fn url(ctx: &Context<'_>, path: &str) -> Option<String> {
@@ -215,12 +214,7 @@ fn anime_tosho(ctx: &Context<'_>, row: &str) -> Option<Row> {
         re!(r"Date/time submitted:\s*(\d\d/\d\d/\d{4})(?:\s+(\d\d:\d\d))?").captures(row)
     {
         let hhmm = timestamp.get(2).map_or("00:00", |m| m.as_str());
-        result.published_at = chrono::NaiveDateTime::parse_from_str(
-            &format!("{} {hhmm}", &timestamp[1]),
-            "%d/%m/%Y %H:%M",
-        )
-        .ok()
-        .map(|dt| dt.and_utc().timestamp_millis());
+        result.published_at = date(&format!("{} {hhmm}", &timestamp[1]));
     }
     Some(result)
 }

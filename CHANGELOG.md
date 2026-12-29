@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Added optional indexer search, Jackett and Prowlarr support, and CLI selection for torrent and direct-file downloads.
+- Replaced the unmaintained chrono dependency in search and DHT timestamp handling. Existing RFC 3339 peer records remain readable.
 - Consolidated bounded torrent metadata reads and reused decoded fields during transfer admission. Recorded release timings for local file stages and full transfers.
 - Fixed a race that could leave a torrent waiter asleep after the last piece completed. Added a Linux cross-client recovery check with a pinned libtorrent wheel.
 - Extracted Maglev v1.8 HTTP, BitTorrent, media and scheduler components into portable Rust crates.
