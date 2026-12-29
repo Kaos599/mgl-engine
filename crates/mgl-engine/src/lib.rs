@@ -594,6 +594,26 @@ mod tests {
     use super::*;
 
     #[test]
+    fn unsigned_timestamps_cannot_wrap_into_ready_jobs() {
+        let root = tempfile::tempdir().unwrap();
+        let e = Engine::open(root.path().join("state")).unwrap();
+        let request = Request::Http(http::Request {
+            url: "https://example.invalid/file".into(),
+            output: root.path().join("file"),
+            ..Default::default()
+        });
+        let mut schedule = Schedule {
+            not_before: u64::MAX,
+            ..Default::default()
+        };
+        assert!(e.enqueue(request.clone(), schedule).is_err());
+        assert!(e.list().unwrap().is_empty());
+        schedule.not_before = i64::MAX as u64;
+        let id = e.enqueue(request, schedule).unwrap();
+        assert_eq!(e.status(id).unwrap().not_before, schedule.not_before);
+    }
+
+    #[test]
     fn full_database_rolls_back_reservation_and_recovers() {
         let root = tempfile::tempdir().unwrap();
         let e = Engine::open(root.path().join("state")).unwrap();

@@ -26,12 +26,16 @@ jobs:
         with:
           path: target/tla
           key: tla-1.7.4
+      - uses: actions/cache@v5
+        with:
+          path: target/models/passed
+          key: tlc-${{ matrix.shard }}-${{ hashFiles('formal/**', 'scripts/formal.js') }}
       - name: Check models and expected counterexamples
         run: |
           i=0
           for dir in formal/*/; do
             if (( i % 4 == ${{ matrix.shard }} )); then
-              node scripts/formal.js --jobs 2 "$dir"
+              node scripts/formal.js --skip-unchanged --jobs 2 "$dir"
             fi
             i=$((i+1))
           done
