@@ -10,8 +10,10 @@ case "$target" in
 esac
 export ANDROID_NDK_HOME="${ANDROID_NDK_ROOT:?Set ANDROID_NDK_ROOT to the NDK installation}"
 ndk=(cargo ndk -t "$target" --platform 24)
-"${ndk[@]}" build --locked -p mgl-cli --bin mgl
 dir=target/$target/debug
+"${ndk[@]}" build --locked -p mgl-cli --bin mgl --features mgl-engine/android-boost
+cp "$dir/mgl" "$dir/mgl-boost"
+"${ndk[@]}" build --locked -p mgl-cli --bin mgl
 "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf" \
     -h -l -d -W "$dir/mgl" | tee "$dir/elf.txt"
 grep -Eq "Machine:.*$machine" "$dir/elf.txt"
@@ -21,8 +23,18 @@ if grep -Eq 'NEEDED.*\[(libandroid|libc\+\+_shared)\.so\]' "$dir/elf.txt"; then
     echo "Unexpected platform adapter in standalone CLI" >&2
     exit 1
 fi
+if [[ $linker == linker64 ]]; then
+    # Android requires 16 KiB-compatible alignment on recent 64-bit devices.
+    python3 - "$dir/elf.txt" <<'PYTHON'
+from pathlib import Path
+import sys
+loads = [int(line.split()[-1], 16) for line in Path(sys.argv[1]).read_text().splitlines()
+         if line.lstrip().startswith("LOAD ")]
+if not loads or any(a < 16384 or a & (a - 1) for a in loads):
+    sys.exit(f"Invalid segment alignment: {loads}")
+PYTHON
+fi
 if [[ $target == x86_64-linux-android ]]; then
     "${ndk[@]}" test --locked -p mgl-http -p mgl-engine -p mgl-torrent \
         --test standalone --test queue --test loopback --no-run --message-format=json > "$dir/tests.jsonl"
 fi
-"${ndk[@]}" build --locked -p mgl-engine --features android-boost

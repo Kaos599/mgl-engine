@@ -68,6 +68,8 @@ def exercise(directory, binaries, server):
 
 
 if __name__ == "__main__":
+    if not __debug__:
+        raise RuntimeError("Android lab requires Python assertions")
     dest = Path("target/x86_64-linux-android/debug")
     artifacts = [json.loads(line) for line in (dest / "tests.jsonl").read_text().splitlines()]
     binaries = {a["target"]["name"]: a["executable"] for a in artifacts
@@ -78,6 +80,16 @@ if __name__ == "__main__":
     root = adb("shell", "mktemp", "-d", "/data/local/tmp/mgl.XXXXXXXX")
     if not re.fullmatch(r"/data/local/tmp/mgl\.[A-Za-z0-9]{8}", root):
         raise ValueError(root)
+    def identity():
+        if adb("shell", "realpath", root) != root:
+            raise ValueError("unexpected emulator path")
+        adb("shell", "test", "-d", root)
+        fields = adb("shell", "stat", "-c", "%u:%a:%d:%i", root).split(":")
+        if len(fields) != 4 or fields[:2] != [adb("shell", "id", "-u"), "700"]:
+            raise ValueError("expected private shell-owned directory")
+        return fields[2:]
+
+    original = identity()
     try:
         with http.server.ThreadingHTTPServer(("127.0.0.1", 0), Origin) as origin:
             origin.ranges = []
@@ -88,4 +100,5 @@ if __name__ == "__main__":
             finally:
                 origin.shutdown()
     finally:
-        adb("shell", "rm", "-rf", root)
+        if identity() == original:
+            adb("shell", "rm", "-rf", root)
