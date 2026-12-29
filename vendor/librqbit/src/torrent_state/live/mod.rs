@@ -583,6 +583,7 @@ impl TorrentStateLive {
             client_name_and_version: self.shared.client_name_and_version().to_owned(),
             half_open: Mutex::new(None),
             handshake_done: AtomicBool::new(false),
+            pex_started: AtomicBool::new(false),
             maglev_mobile: false,
         };
         let _token_guard = handler.cancel_token.clone().drop_guard();
@@ -657,6 +658,7 @@ impl TorrentStateLive {
             client_name_and_version: state.shared.client_name_and_version().to_owned(),
             half_open: Mutex::new(half_open),
             handshake_done: AtomicBool::new(false),
+            pex_started: AtomicBool::new(false),
             maglev_mobile: mobile,
         };
         state.maglev_connect_diag.attempt(addr);
@@ -1329,6 +1331,8 @@ struct PeerHandler {
 
     /// MAGLEV PATCH: set once the peer's handshake is accepted, to tell handshake failures from later drops.
     handshake_done: AtomicBool,
+    // MGL patch: at most one PEX sender across repeated BEP 10 handshakes.
+    pex_started: AtomicBool,
 
     /// MAGLEV PATCH: reached over mobile data (Boost): downloaded from only, never uploaded to.
     maglev_mobile: bool,
@@ -1505,7 +1509,11 @@ impl PeerConnectionHandler for &'_ PeerHandler {
         }
 
         // MAGLEV PATCH: peers on mobile data are not sent PEX: mobile data carries downloads only.
-        if !self.state.shared.is_private(&self.state.metadata) && hs.m.ut_pex.is_some_and(|id| id != 0) && !self.maglev_mobile {
+        if !self.state.shared.is_private(&self.state.metadata)
+            && hs.m.ut_pex.is_some_and(|id| id != 0)
+            && !self.maglev_mobile
+            && !self.pex_started.swap(true, Ordering::Relaxed)
+        {
             spawn_with_cancel(
                 debug_span!(
                     parent: self.state.shared.span.clone(),

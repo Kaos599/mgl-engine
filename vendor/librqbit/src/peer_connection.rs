@@ -438,8 +438,14 @@ impl<H: PeerConnectionHandler> PeerConnection<H> {
                             .serialize(&mut *write_buf, ext_msg_ids)?
                     }
                     WriterRequest::UtPex(ut_pex) => {
+                        // MGL patch: a BEP 10 update can disable exchange after
+                        // the PEX task started. Never encode PEX as a handshake.
+                        let ids = ext_msg_ids();
+                        if ids.ut_pex.unwrap_or(0) == 0 {
+                            continue;
+                        }
                         Message::Extended(ExtendedMessage::UtPex(ut_pex.as_borrowed()))
-                            .serialize(&mut *write_buf, ext_msg_ids)?
+                            .serialize(&mut *write_buf, &|| ids)?
                     }
                     // MAGLEV PATCH: the last guard: piece data is never written to a peer on mobile data, whoever
                     // queued it.
@@ -528,7 +534,17 @@ impl<H: PeerConnectionHandler> PeerConnection<H> {
                 tokio::task::yield_now().await;
 
                 if let Message::Extended(ExtendedMessage::Handshake(h)) = &message {
-                    *extended_handshake_ref.write() = Some(h.peer_extended_messages());
+                    // MGL patch: BEP 10 updates are additive. An omitted
+                    // extension keeps its ID. An explicit zero disables it.
+                    {
+                        let mut current = extended_handshake_ref.write();
+                        let mut next = h.peer_extended_messages();
+                        if let Some(previous) = *current {
+                            next.ut_pex = next.ut_pex.or(previous.ut_pex);
+                            next.ut_metadata = next.ut_metadata.or(previous.ut_metadata);
+                        }
+                        *current = Some(next);
+                    }
                     self.handler
                         .on_extended_handshake(h)
                         .map_err(Error::Anyhow)?;
