@@ -24,6 +24,29 @@ Anyone can use it to build applications with resumable HTTP downloads, BitTorren
 
 </div>
 
+## Install Maglev
+
+**Choose your terminal and paste one block.** The installer detects your CPU, verifies the download and installs [Maglev 0.1.0 RC 1](https://github.com/Kaos599/mgl-engine/releases/tag/v0.1.0-rc.1) for your user. No admin access, GitHub login, Node.js, Python or Rust required.
+
+**macOS or Linux** · Terminal, zsh or bash
+
+```sh
+export PATH="$HOME/.local/bin:$PATH"
+curl -fsSL https://raw.githubusercontent.com/Kaos599/mgl-engine/main/install.sh | sh
+```
+
+**Windows** · PowerShell
+
+```powershell
+irm https://raw.githubusercontent.com/Kaos599/mgl-engine/main/install.ps1 | iex
+```
+
+**Start Maglev** with `maglev`. Check the install with `maglev --version` → `maglev 0.1.0`. On macOS or Linux, add the `export` line above to `~/.zshrc` or `~/.bashrc` if a new terminal cannot find Maglev.
+
+These commands run the [shell](install.sh) or [PowerShell](install.ps1) installer. This prerelease lacks Apple notarization and a Windows publisher signature. You can also [download a ZIP](docs/install.md#standalone-downloads) and verify it yourself.
+
+[Install with Bun or npm](docs/install.md#bun-or-npm) · [Troubleshooting](docs/install.md#troubleshooting) · [Upgrade or remove](docs/install.md#upgrade-or-remove) · [Build from source](#build-from-source-and-try-the-cli) · [Maintainer packaging guide](npm/PACKAGING.md)
+
 ## Terminal
 
 <p align="center">
@@ -41,26 +64,6 @@ Anyone can use it to build applications with resumable HTTP downloads, BitTorren
 | **A terminal download manager** | Launch `maglev`. Search, queue a batch, pause and resume files, then verify their contents. [Keyboard guide](docs/terminal.md) |
 | **A CLI for scripts and agents** | Run `maglev --json describe`. Discover the commands, options, aliases and exit codes without a TTY. [Agent examples](docs/agents.md) |
 | **An engine for your application** | Embed the Rust library, choose protocols and connect your own interface to the durable queue. [Working client](examples/sdk/src/main.rs) |
-
-## Install Maglev
-
-**Pre-release** · The [desktop jobs](.github/workflows/desktop.yml) validate local packages for `dev`. No npm registry release or public download has been published. [Build from source](#build-from-source-and-try-the-cli) or use a verified local package for your OS and CPU.
-
-The standalone binary runs without Node.js, Bun, Python or Rust. Extract the archive, then run `chmod +x maglev && ./maglev` on Linux or macOS. On Windows, run `.\maglev.exe` in PowerShell.
-
-<details>
-<summary><strong>Install a local package with npm or Bun</strong></summary>
-
-Use the matching [package filename](npm/PACKAGING.md). For example, on Linux x64 choose one of the following.
-
-```sh
-npm install -g --ignore-scripts ./kaos599-maglev-linux-x64-musl-0.1.0.tgz
-bun add -g --ignore-scripts ./kaos599-maglev-linux-x64-musl-0.1.0.tgz
-```
-
-Both install the native command with lifecycle scripts disabled. See [installation help](npm/README.md).
-
-</details>
 
 Type a title or paste a URL, magnet or torrent path. Press <kbd>F2</kbd> to choose who receives a search, <kbd>Enter</kbd> to submit, <kbd>Tab</kbd> for transfers, <kbd>Shift</kbd> + <kbd>Tab</kbd> for settings and <kbd>F1</kbd> for help. See the [50-question UX review](docs/ux-review.md) for workflows and limitations.
 
