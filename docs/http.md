@@ -74,3 +74,15 @@ Two loopback listeners serve a deterministic file directly and through a simulat
 The first job is queued in one process and completed in another. The lab checks the range probe, three conditional ranges, SHA-256, proxy authentication and retention of origin headers through a same-origin redirect. A redirect to the literal `127.0.0.1` then exercises Maglev's direct loopback exception. The new origin must receive neither the original headers nor the proxy authorization. The lab also checks redaction in CLI output and rejection of caller-supplied `Proxy-Authorization`.
 
 For HTTPS, the proxy terminates a local CONNECT tunnel with a self-signed certificate for `localhost`. The expected outcome is a certificate alert, a failed job and no output file. This checks rejection of an untrusted issuer and the headers sent to the proxy. Successful public-CA handshakes require separate coverage.
+
+### Trusted HTTPS driver test
+
+The Linux unit suite uses the same Python and OpenSSL prerequisites for a positive HTTPS transfer. Run the specific test with
+
+```sh
+cargo test --locked -p mgl-http --all-features --lib tls_transfer_trust_is_local_to_the_client_and_checks_the_hostname
+```
+
+The fixture creates a temporary CA and issues a one-day certificate valid only for the loopback IP address. The test registers the CA on a single reqwest client through `tls_certs_merge`. The download manager probes the local HTTPS origin, writes the response to disk and checks the complete file against 4,096 expected bytes. Connecting as `localhost` with that client fails hostname validation. Connecting to the correct address with a fresh default client fails issuer validation. The server checks for both certificate alerts.
+
+The workspace's patched verifier uses bundled Mozilla roots and ignores `SSL_CERT_FILE`. Extra trust is confined to the test client. The ordinary CLI exercises the untrusted tunnel above with its default roots. Neither test installs a system CA or disables verification.
