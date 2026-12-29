@@ -60,6 +60,9 @@ async fn bootstrap(socket: &UdpSocket, hash: &[u8; 20], seed: SocketAddr) -> Res
             reply.extend(socket.local_addr()?.port().to_be_bytes());
             found = true;
             false
+        } else if after(packet, b"1:q4:ping").is_some() {
+            // The independent routing table maintenance task can ping after bootstrap.
+            false
         } else if after(packet, b"1:q9:get_peers").is_some() {
             ensure!(found, "lookup preceded bootstrap");
             ensure!(after(packet, b"9:info_hash20:").is_some_and(|p| p.starts_with(hash)));
@@ -79,7 +82,7 @@ async fn bootstrap(socket: &UdpSocket, hash: &[u8; 20], seed: SocketAddr) -> Res
             );
             true
         } else {
-            bail!("unexpected DHT query");
+            bail!("unexpected DHT query {packet:?}");
         };
         reply.extend(b"e1:t2:");
         reply.extend(tid);

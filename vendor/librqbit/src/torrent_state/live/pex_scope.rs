@@ -13,6 +13,13 @@ pub(crate) fn visible(recipient: SocketAddr, candidate: SocketAddr) -> bool {
     if ip.is_unspecified() || ip.is_multicast() || candidate.port() == 0 {
         return false;
     }
+    // Carrier address space must not propagate beyond its network.
+    if let IpAddr::V4(a) = ip {
+        let [first, second, ..] = a.octets();
+        if first == 100 && (64..128).contains(&second) {
+            return false;
+        }
+    }
     let peer = recipient.ip().to_canonical();
     if ip.is_loopback() {
         return peer.is_loopback();

@@ -583,7 +583,7 @@ impl TorrentStateLive {
             client_name_and_version: self.shared.client_name_and_version().to_owned(),
             half_open: Mutex::new(None),
             handshake_done: AtomicBool::new(false),
-            pex_started: AtomicBool::new(false),
+            pex_sender: Mutex::new(None),
             maglev_mobile: false,
         };
         let _token_guard = handler.cancel_token.clone().drop_guard();
@@ -658,7 +658,7 @@ impl TorrentStateLive {
             client_name_and_version: state.shared.client_name_and_version().to_owned(),
             half_open: Mutex::new(half_open),
             handshake_done: AtomicBool::new(false),
-            pex_started: AtomicBool::new(false),
+            pex_sender: Mutex::new(None),
             maglev_mobile: mobile,
         };
         state.maglev_connect_diag.attempt(addr);
@@ -1332,7 +1332,7 @@ struct PeerHandler {
     /// MAGLEV PATCH: set once the peer's handshake is accepted, to tell handshake failures from later drops.
     handshake_done: AtomicBool,
     // MGL patch: at most one PEX sender across repeated BEP 10 handshakes.
-    pex_started: AtomicBool,
+    pex_sender: Mutex<Option<CancellationToken>>,
 
     /// MAGLEV PATCH: reached over mobile data (Boost): downloaded from only, never uploaded to.
     maglev_mobile: bool,
@@ -1509,11 +1509,28 @@ impl PeerConnectionHandler for &'_ PeerHandler {
         }
 
         // MAGLEV PATCH: peers on mobile data are not sent PEX: mobile data carries downloads only.
-        if !self.state.shared.is_private(&self.state.metadata)
-            && hs.m.ut_pex.is_some_and(|id| id != 0)
-            && !self.maglev_mobile
-            && !self.pex_started.swap(true, Ordering::Relaxed)
-        {
+        let start = if self.state.shared.is_private(&self.state.metadata) || self.maglev_mobile {
+            None
+        } else {
+            // MGL patch: discard the sender's view on withdrawal. Negotiating
+            // PEX again starts with the current set, including unchanged peers.
+            let mut sender = self.pex_sender.lock();
+            match hs.m.ut_pex {
+                Some(0) => {
+                    if let Some(token) = sender.take() {
+                        token.cancel();
+                    }
+                    None
+                }
+                Some(_) if sender.is_none() => {
+                    let token = self.cancel_token.child_token();
+                    *sender = Some(token.clone());
+                    Some(token)
+                }
+                _ => None,
+            }
+        };
+        if let Some(token) = start {
             spawn_with_cancel(
                 debug_span!(
                     parent: self.state.shared.span.clone(),
@@ -1524,7 +1541,7 @@ impl PeerConnectionHandler for &'_ PeerHandler {
                     "[{}][addr={}]sending_pex_to_peer",
                     self.state.shared.id, self.addr
                 ),
-                self.cancel_token.clone(),
+                token,
                 self.state
                     .clone()
                     .task_send_pex_to_peer(self.addr, self.tx.clone()),

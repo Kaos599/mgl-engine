@@ -240,7 +240,8 @@ impl PeerConnectionHandler for Handler {
             None => anyhow::bail!("peer does not have metadata_size"),
         };
 
-        if extended_handshake.m.ut_metadata.is_none() {
+        // MGL patch: an explicit zero disables metadata requests.
+        if extended_handshake.m.ut_metadata.unwrap_or(0) == 0 {
             anyhow::bail!("peer does not support ut_metadata");
         }
 
@@ -256,9 +257,7 @@ impl PeerConnectionHandler for Handler {
 
         for i in 0..total_pieces {
             self.writer_tx
-                .send(WriterRequest::Message(Message::Extended(
-                    ExtendedMessage::UtMetadata(UtMetadata::Request(i.try_into()?)),
-                )))?;
+                .send(WriterRequest::UtMetadata(UtMetadata::Request(i.try_into()?)))?;
         }
         Ok(())
     }

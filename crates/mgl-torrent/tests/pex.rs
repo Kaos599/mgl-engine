@@ -193,7 +193,7 @@ const DISABLE: &[u8] = b"d1:md6:ut_pexi0eee";
 // Keep the socket alive for the fork's ten-second initial send interval.
 // A PEX message encoded with ID zero would look like a second handshake.
 async fn observe(
-    mut peer: TcpStream,
+    peer: &mut TcpStream,
     mut expected: Option<SocketAddr>,
     received: &tokio::sync::Notify,
 ) -> Result<()> {
@@ -290,11 +290,20 @@ async fn outbound() -> Result<()> {
     };
     tokio::select! {
         biased;
-        result = observe(outgoing, None, &received) => result?,
-        result = observe(disabled, None, &received) => result?,
-        result = observe(withdrawn, None, &received) => result?,
-        result = observe(enabled, Some(candidate), &received) => result?,
+        result = observe(&mut outgoing, None, &received) => result?,
+        result = observe(&mut disabled, None, &received) => result?,
+        result = observe(&mut withdrawn, None, &received) => result?,
+        result = observe(&mut enabled, Some(candidate), &received) => result?,
         result = window => result?,
+    }
+    // A cancelled sender cannot treat an unsent update as delivered.
+    // Re-enable after the first interval and require the unchanged peer.
+    extension(&mut withdrawn, 0, ENABLE).await?;
+    let again = tokio::sync::Notify::new();
+    tokio::select! {
+        result = observe(&mut outgoing, None, &again) => result?,
+        result = observe(&mut withdrawn, Some(candidate), &again) => result?,
+        _ = again.notified() => (),
     }
     session.stop().await;
     Ok(())
@@ -302,5 +311,5 @@ async fn outbound() -> Result<()> {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
 async fn outbound_pex_obeys_negotiated_ids_and_withdrawals() -> Result<()> {
-    timeout(Duration::from_secs(30), outbound()).await?
+    timeout(Duration::from_secs(45), outbound()).await?
 }
