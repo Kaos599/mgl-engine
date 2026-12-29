@@ -625,3 +625,16 @@ transfer's file records until that check succeeds.
 See the `transfer_instance`, `whole_delete` and `prunes_only_empty_engine_directories`
 tests in maglev-core. The Unix tests for fatal errors, short writes and
 partial-file replacement run in librqbit's own library test target.
+
+## MGL Engine torrent notifications
+
+In `src/torrent_state/mod.rs` and `src/torrent_state/live/mod.rs`, create
+the Tokio `Notified` future before reading the managed state or checking
+for completion. A final piece can arrive after the state read and before
+the first poll. Tokio remembers `notify_waiters()` broadcasts for futures
+that already exist. A future created after that broadcast could wait
+indefinitely for another piece. The managed state waits retain their
+existing timeout fallbacks.
+
+The MGL test `crates/mgl-torrent/tests/notify.rs` broadcasts immediately
+after the state read and checks the first poll without timing assumptions.
