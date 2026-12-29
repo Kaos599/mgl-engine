@@ -31,6 +31,8 @@ jobs:
       - run: cargo test --locked -p mgl-http --test standalone
         if: runner.os != 'Linux'
       - run: cargo test --locked -p mgl-http --all-features
+        env:
+          RUST_TEST_THREADS: 2
         if: runner.os == 'Linux'
   android:
     runs-on: ubuntu-latest

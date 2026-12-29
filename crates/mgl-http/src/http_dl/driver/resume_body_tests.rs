@@ -632,10 +632,13 @@ impl Fixture {
         );
         socket.write_all(b"HTTP/1.1 200 OK\r\nContent-Type: application/octet-stream\r\nContent-Length: 8\r\nETag: \"fixture\"\r\nConnection: close\r\n\r\no").await.unwrap();
         tokio::time::timeout(Duration::from_secs(8), async {
-            while self.downloads.inner.lock().records[ID].held != 0 {
+            // The first byte restarts the file at zero. On a busy runner it
+            // can also trigger the first report before we observe that zero.
+            assert!(from > 1);
+            while self.downloads.inner.lock().records[ID].held > 1 {
                 tokio::time::sleep(Duration::from_millis(10)).await;
             }
-            tokio::time::sleep(REPORT_EVERY + Duration::from_millis(50)).await;
+            tokio::time::sleep(REPORT_EVERY + Duration::from_millis(500)).await;
             socket.write_all(&BODY[1..to]).await.unwrap();
             while self.downloads.inner.lock().records[ID].held != to as u64 {
                 tokio::time::sleep(Duration::from_millis(10)).await;

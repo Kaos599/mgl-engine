@@ -1564,20 +1564,22 @@ impl Downloads {
                 .enumerate()
                 .any(|(i, t)| runs.get(i).map_or(true, |r| r.bytes < t.bytes))
         });
-        while behind {
-            match self.flush_stream_side(&c, &mut runs) {
-                Some(Ok(Ok(()))) => break,
-                Some(Ok(Err(e))) => {
-                    self.dispatch(&id, storage_event(&e));
-                    return;
+        if behind {
+            loop {
+                match self.flush_stream_side(&c, &mut runs) {
+                    Some(Ok(Ok(()))) => break,
+                    Some(Ok(Err(e))) => {
+                        self.dispatch(&id, storage_event(&e));
+                        return;
+                    }
+                    Some(Err(ev)) => {
+                        self.sync_failed(&id, ev);
+                        return;
+                    }
+                    // Paused or removed meanwhile, or only a rule that let it go on: then once more.
+                    None if self.state_of(&id) != Some(State::Downloading) => return,
+                    None => {}
                 }
-                Some(Err(ev)) => {
-                    self.sync_failed(&id, ev);
-                    return;
-                }
-                // Paused or removed meanwhile, or only a rule that let it go on: then once more.
-                None if self.state_of(&id) != Some(State::Downloading) => return,
-                None => {}
             }
         }
         let held0: u64 = runs.iter().map(|r| r.bytes).sum();

@@ -2832,6 +2832,9 @@ mod tests {
 
     #[derive(Default)]
     struct Stats {
+        /// Some scenarios need to observe writes on the client side. A completed
+        /// socket send can still be queued in the kernel on a busy runner.
+        client: Mutex<std::sync::Weak<Downloads>>,
         /// For every ranged request: its range text and whether it came through the Boost relay.
         nets: Mutex<Vec<(String, bool)>>,
         /// Part bodies sent over a connection that did not come through the relay, now and at the most.
@@ -2860,6 +2863,14 @@ mod tests {
         alone: Mutex<Vec<(String, Instant)>>,
         /// `Midway`: requests for a part since the first one for one byte.
         refused_again: AtomicUsize,
+    }
+
+    impl Stats {
+        fn split(&self) -> Option<Arc<PartsShared>> {
+            let d = self.client.lock().upgrade()?;
+            let parts = d.inner.lock().live.values().find_map(|l| l.parts.clone());
+            parts
+        }
     }
 
     struct Admitted(Arc<Stats>);
@@ -3016,10 +3027,17 @@ mod tests {
                     let asked_alone = !st.alone.lock().is_empty();
                     if !asked_alone && (a == plan[1].start || a == plan[2].start) {
                         let sent = |start: u64| st.windows.lock().iter().any(|w| w.0 == start);
-                        while !(sent(plan[0].start) && sent(plan[3].start)) {
-                            pause(&mut sock, Duration::from_millis(20)).await?;
-                        }
-                        // Time for the client to write the last bytes of both.
+                        // The outer lanes may require a second request for a
+                        // shorter piece. Refuse only after both are written.
+                        wait_until(&mut sock, || {
+                            sent(plan[0].start)
+                                && sent(plan[3].start)
+                                && st.split().is_none_or(|p| {
+                                    let layout = p.snapshot();
+                                    [0, 3].into_iter().all(|i| layout[i].pos > layout[i].end)
+                                })
+                        })
+                        .await?;
                         pause(&mut sock, Duration::from_millis(500)).await?;
                         Some(line.to_string())
                     } else {
@@ -3081,9 +3099,11 @@ mod tests {
                 breaks = !st.tail_broke.swap(true, Ordering::SeqCst);
                 if !breaks && st.refused.load(Ordering::SeqCst) < checks {
                     st.refused.fetch_add(1, Ordering::SeqCst);
-                    while st.inflight.load(Ordering::SeqCst) > 0 {
-                        pause(&mut sock, Duration::from_millis(20)).await?;
-                    }
+                    wait_until(&mut sock, || {
+                        st.inflight.load(Ordering::SeqCst) == 0
+                            && st.split().is_none_or(|p| p.active() <= 1)
+                    })
+                    .await?;
                     // Time for the client to see that its other part is done.
                     pause(&mut sock, Duration::from_millis(500)).await?;
                     sock.write_all(b"HTTP/1.1 403 No\r\ncf-mitigated: challenge\r\nContent-Length: 0\r\nConnection: close\r\n\r\n").await?;
@@ -3230,6 +3250,15 @@ mod tests {
             ) && part
                 && start == 0
             {
+                // Keep the first lane running until the broken tail is
+                // retried and refused, even if a busy runtime delays the retry.
+                if matches!(mode, Mode::TailBreaks(_, 1)) && st.tail_broke.load(Ordering::SeqCst) {
+                    wait_until(&mut sock, || {
+                        st.refused.load(Ordering::SeqCst) > 0
+                            && st.split().is_none_or(|p| p.active() <= 1)
+                    })
+                    .await?;
+                }
                 pause(&mut sock, Duration::from_millis(100)).await?;
             }
             if matches!(mode, Mode::LimitFor(..)) && part {
@@ -3263,6 +3292,16 @@ mod tests {
         sock.shutdown().await
     }
 
+    async fn wait_until(sock: &mut TcpStream, ready: impl Fn() -> bool) -> std::io::Result<()> {
+        tokio::time::timeout(Duration::from_secs(15), async {
+            while !ready() {
+                pause(sock, Duration::from_millis(20)).await?;
+            }
+            Ok(())
+        })
+        .await?
+    }
+
     /// Sleeps like a slow link, but ends the moment the client hangs up. A body that went on sleeping after the client
     /// cut it would keep its window open into the time of the request that replaced it, and the one-writer check would
     /// then blame a slow test machine for an overlap that never happened in the client.
@@ -3283,9 +3322,15 @@ mod tests {
     }
 
     fn sample(n: usize) -> Vec<u8> {
-        (0..n)
-            .map(|i| ((i.wrapping_mul(31)) ^ (i >> 7)) as u8)
-            .collect()
+        // The byte sequence repeats every 2^15 bytes. Copy full periods
+        // in bulk so generating the larger fixtures doesn't starve the
+        // concurrent loopback tests in unoptimized builds.
+        let mut data = Vec::with_capacity(n);
+        data.extend((0..n.min(1 << 15)).map(|i| ((i.wrapping_mul(31)) ^ (i >> 7)) as u8));
+        while data.len() < n {
+            data.extend_from_within(..data.len().min(n - data.len()));
+        }
+        data
     }
 
     fn tmpdir(tag: &str) -> PathBuf {
@@ -3993,6 +4038,7 @@ mod tests {
         )
         .await;
         let d = manager(&dir);
+        *stats.client.lock() = Arc::downgrade(&d);
         let host = "googlevideo.com";
         // The name leads to the test server.
         let here = std::net::SocketAddr::from(([127, 0, 0, 1], port));
@@ -5678,6 +5724,7 @@ mod tests {
             let data = Arc::new(sample(16 * 1024 * 1024 + 5));
             let (port, stats) = serve(data.clone(), Mode::TailBreaks(status, 1)).await;
             let d = manager(&dir);
+            *stats.client.lock() = Arc::downgrade(&d);
             d.add(
                 &format!("http://127.0.0.1:{port}/big.bin"),
                 r#"{"segments":2}"#,
@@ -5795,6 +5842,7 @@ mod tests {
             let data = Arc::new(sample(16 * 1024 * 1024 + 5));
             let (port, stats) = serve(data.clone(), Mode::TailChecked(checks)).await;
             let d = manager(&dir);
+            *stats.client.lock() = Arc::downgrade(&d);
             d.add(
                 &format!("http://127.0.0.1:{port}/big.bin"),
                 r#"{"segments":2}"#,

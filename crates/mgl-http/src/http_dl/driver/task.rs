@@ -94,6 +94,14 @@ fn private_directory(path: &Path) -> Result<(), Error> {
     if !m.is_dir() {
         return Err(Error::InvalidState);
     }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
+        if m.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return Err(Error::InvalidState);
+        }
+    }
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
@@ -163,7 +171,15 @@ impl Job {
             use std::os::unix::fs::OpenOptionsExt;
             options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
         }
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            use windows_sys::Win32::Storage::FileSystem::FILE_FLAG_OPEN_REPARSE_POINT;
+            options.custom_flags(FILE_FLAG_OPEN_REPARSE_POINT);
+        }
         let lock = options.open(dir.join("owner"))?;
+        #[cfg(windows)]
+        publication::identity(&lock)?;
         lock.try_lock().map_err(|e| match e {
             std::fs::TryLockError::WouldBlock => Error::Busy,
             std::fs::TryLockError::Error(e) => Error::Storage(e),
@@ -217,6 +233,9 @@ impl Job {
         }
         // Retire only our own files. Unknown or externally added entries stay.
         std::fs::remove_file(self.dir.join("owner"))?;
+        // Windows defers deletion until the last handle is closed.
+        #[cfg(windows)]
+        drop(self._lock);
         if self.store != self.dir {
             let _ = std::fs::remove_dir(&self.store);
         }
