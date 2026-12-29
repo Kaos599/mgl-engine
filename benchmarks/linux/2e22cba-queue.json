@@ -1,0 +1,24 @@
+{
+  "count": 10000,
+  "enqueue_us": 10875174,
+  "events": [
+    {
+      "pause_us": 8511991,
+      "subscribed": false
+    },
+    {
+      "pause_us": 8537743,
+      "subscribed": true
+    },
+    {
+      "pause_us": 7989984,
+      "subscribed": true
+    },
+    {
+      "pause_us": 7462922,
+      "subscribed": false
+    }
+  ],
+  "list_us": 14255,
+  "open_and_stats_us": 12846
+}

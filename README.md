@@ -1,6 +1,6 @@
 # MGL Engine
 
-MGL is a Rust library and command line client for resumable HTTP(S) and BitTorrent v1 downloads. It extracts the transfer drivers from [Maglev v1.8](https://github.com/Kaos599/Maglev/tree/v1.8). The engine runs independently of the Android application. This is a development build. Check [PARITY.md](PARITY.md) for verified configurations, differences and integration limits.
+MGL is a Rust library and command line client for resumable HTTP(S) and BitTorrent v1 downloads. It extracts the transfer drivers from [Maglev v1.8](https://github.com/Kaos599/Maglev/tree/v1.8). The engine runs independently of the Android application. This is a development build. See the [verification report](REPORT.md) for measured results and [PARITY.md](PARITY.md) for differences and integration limits.
 
 ## Try the CLI
 

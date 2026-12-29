@@ -31,3 +31,16 @@ The repeat showed 33.261 ms more initialization time and 6.6% more process CPU f
 The follow-up included the client change and the uTP dependency update to ringbuf 0.5.3. All paired measurements used TCP. With other builds paused the median initialization gap was still **22.426 ms**. The baseline binary was unchanged. Its observed throughput ranged from 10.90 to 32.54 MiB/s. MGL ranged from 12.78 to 25.40 MiB/s. The CPU regression did not recur.
 
 To investigate the initialization cost, [a separate probe](sync_probe.py) timed the two fsync calls involved in saving a small resume file. Run `python3 benchmarks/torrent/sync_probe.py` with the same `TMPDIR` as the transfer benchmark. Across [15 samples](sync.json) on the same overlay filesystem after other builds resumed, those calls alone took a median 86.62 ms combined. Synchronization is a plausible source of latency and is required for crash safety. This separate test under load cannot attribute a specific fraction of the quieter startup gap to disk I/O. Further measurements should time the individual initialization steps inside the receiver and use the driver defaults on an idle machine for the five-round, 64 MiB release comparison.
+
+## Optimized reruns
+
+Separate jobs used AMD EPYC 9V45 Linux x86-64 runners, rustc 1.101.0 and seven alternating pairs of 64 MiB TCP transfers. Both measured verified throughput within 2% of the baseline. These trials exclude the Android service and use the same release profile for both fixture binaries.
+
+| Source | Initialization, µs | Verified MiB/s | CPU, s | Peak RSS, KiB | Written blocks | Fixture bytes |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Maglev first | 584 | 233.07 | 0.6104 | 145,044 | 262,168 | 10,774,336 |
+| [2e22cba](release-2e22cba.json) | 1,777 | 230.61 | 0.6145 | 144,500 | 262,184 | 10,979,736 |
+| Maglev repeat | 641 | 227.73 | 0.6078 | 144,276 | 262,168 | 10,774,336 |
+| [7483394](release-7483394.json) | 1,824 | 227.47 | 0.6103 | 144,784 | 262,184 | 11,009,712 |
+
+The second run includes the storage lease and UTC-only dependency graph. Initialization overhead was 1.193 ms in the first run and 1.183 ms in the second. The repeat confirms a persistent startup cost beyond the 5% threshold. Additional metadata work and durable storage are candidates for targeted profiling. The comparison cannot isolate them. Startup of an existing torrent also needs a full piece recheck and was not measured here. No blanket performance parity claim is warranted.
