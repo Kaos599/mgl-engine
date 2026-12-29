@@ -20,4 +20,6 @@ Baseline [de80a1d](https://github.com/Kaos599/Maglev/tree/de80a1dcf3865e2352f253
 | Media and subtitles | MP4 metadata, Ogg Opus, lyrics, SRT/WebVTT and sample layout | No platform codecs, LAME conversion, native muxing or caption service |
 | Consumers and applications | Rust workspace, fresh path and Git consumers including isolated direct HTTP and single-protocol queue clients, native desktop CI, API 34 x86-64 emulator and cross-builds | C and Swift bindings investigated only. Android requires a new service adapter. UI, browser, AI, ads and news surfaces are excluded |
 
+The [completion notification regression](crates/mgl-torrent/tests/notify.rs) covers a final-piece broadcast between the state read and the first poll.
+
 See [MIGRATION.md](MIGRATION.md) for file ownership, [the queue contract](docs/architecture/queue.md) for lifecycle details, [host integration](docs/architecture/platforms.md) for deployment requirements and [the report](REPORT.md) for measured results.

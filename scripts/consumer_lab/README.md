@@ -20,13 +20,13 @@ Omit `--rev` to use HEAD. The checkout must contain the commit. Each client has 
 
 ## Cross-client BitTorrent test
 
-Use an isolated Python environment with the libtorrent-rasterbar wheel. The packaged CLI can replace `target/release/mgl` in the last command.
+The Linux x86-64 portability job runs this fixture against the debug CLI. Use an isolated CPython 3.12 environment with the pinned libtorrent-rasterbar wheel. The packaged CLI can replace `target/release/mgl` in the last command.
 
 ```sh
 cargo build --locked --release -p mgl-cli
 peer_venv=$(mktemp -d)
 python3 -m venv "$peer_venv"
-"$peer_venv/bin/python" -m pip install --only-binary=:all: libtorrent==2.0.16
+"$peer_venv/bin/python" -m pip install --only-binary=:all: --require-hashes -r scripts/consumer_lab/peer-requirements.txt
 "$peer_venv/bin/python" scripts/independent_peer.py target/release/mgl
 ```
 

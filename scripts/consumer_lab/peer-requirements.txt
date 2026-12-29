@@ -1,0 +1,2 @@
+# CPython 3.12, Linux x86-64. Used only by the independent peer lab.
+libtorrent==2.0.16 --hash=sha256:01a507cdaef8f8adee25b390d6f81377f9adb21df0958679aae8847662ee1f43
