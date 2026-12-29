@@ -268,6 +268,10 @@ async fn outbound() -> Result<()> {
     let addr = session.listen_addr().unwrap();
     let mut disabled = handshake(addr, &hash.0, false).await?;
     extension(&mut disabled, 0, DISABLE).await?;
+    // ID zero withdraws metadata responses too. The local extension ID
+    // for receiving the request is still 3.
+    extension(&mut disabled, 0, b"d1:md11:ut_metadatai0eee").await?;
+    extension(&mut disabled, 3, b"d8:msg_typei0e5:piecei0ee").await?;
     let mut withdrawn = handshake(addr, &hash.0, false).await?;
     extension(&mut withdrawn, 0, ENABLE).await?;
     extension(&mut withdrawn, 0, DISABLE).await?;

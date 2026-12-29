@@ -434,8 +434,12 @@ impl<H: PeerConnectionHandler> PeerConnection<H> {
                 let len = match req {
                     WriterRequest::Message(msg) => msg.serialize(&mut *write_buf, ext_msg_ids)?,
                     WriterRequest::UtMetadata(utm) => {
+                        let ids = ext_msg_ids();
+                        if ids.ut_metadata == Some(0) {
+                            continue;
+                        }
                         Message::Extended(ExtendedMessage::UtMetadata(utm.as_borrowed()))
-                            .serialize(&mut *write_buf, ext_msg_ids)?
+                            .serialize(&mut *write_buf, &|| ids)?
                     }
                     WriterRequest::UtPex(ut_pex) => {
                         // MGL patch: a BEP 10 update can disable exchange after
