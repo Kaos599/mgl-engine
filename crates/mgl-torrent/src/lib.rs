@@ -17,6 +17,7 @@ use tokio::{io::AsyncReadExt, time::timeout};
 pub use tokio_util::sync::CancellationToken;
 
 mod guarded;
+mod seeding;
 pub mod source;
 mod storage;
 mod web;
@@ -36,8 +37,14 @@ pub struct Options {
     pub priority: Vec<usize>,
     /// Prefer pieces in file order. Streaming reads can override this.
     pub sequential: bool,
-    /// Keep uploading after completion until cancelled.
+    /// Keep uploading after completion until cancelled or either seed limit is reached.
     pub seed: bool,
+    /// Stop once session uploads divided by verified selected bytes reach this ratio.
+    /// Requires seeding. Zero disables this limit.
+    pub seed_ratio_limit: f64,
+    /// Stop after this many active seeding minutes in the current transfer invocation.
+    /// Requires seeding. Zero disables this limit.
+    pub seed_time_limit_mins: u32,
     pub private: bool,
     pub disable_dht: bool,
     pub disable_trackers: bool,
@@ -221,6 +228,7 @@ async fn transfer(
     protect: impl FnOnce(std::fs::File) -> guarded::Output + Send,
 ) -> Result<()> {
     let src = parse(source)?;
+    options.validate_seed_limits()?;
     let mut opts = settings(&src, options)?;
     ensure!(!cancel.is_cancelled(), "cancelled");
     let ownership = protect(storage::lock(output)?);
@@ -315,15 +323,21 @@ async fn transfer(
         torrent.set_maglev_no_seed(!options.seed);
         torrent.wait_until_initialized().await?;
         ready(torrent.clone());
+        let mut accounting = seeding::Accounting::default();
         loop {
             let state = torrent.stats();
             ensure!(state.error.is_none(), "torrent transfer failed");
+            let (uploaded, stop) = accounting.observe(options, &state, std::time::Instant::now());
+            if stop && options.seed {
+                // Refuse further chunk uploads before callbacks or shutdown can block.
+                torrent.set_maglev_no_seed(true);
+            }
             progress(Progress {
                 downloaded: state.progress_bytes,
                 total: state.total_bytes,
-                uploaded: state.uploaded_bytes,
+                uploaded,
             });
-            if state.finished && !options.seed {
+            if stop {
                 return Ok(());
             }
             // Wake on the final piece instead of delaying publication by

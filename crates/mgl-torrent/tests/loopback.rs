@@ -313,3 +313,58 @@ async fn utp_only_loopback_matches_payload() -> Result<()> {
     seed.session.stop().await;
     Ok(())
 }
+
+// The third peer only knows the relay. Its complete payload proves that
+// seeding actually happened after the relay finished its own download.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn relay_completes_when_upload_ratio_is_met() -> Result<()> {
+    let seed = Seed::new().await?;
+    let relay = seed.dir.path().join("relay");
+    let dest = seed.dir.path().join("receiver");
+    let addr = std::net::TcpListener::bind(local())?.local_addr()?;
+    let opts = Options {
+        listen: Some(addr),
+        seed: true,
+        seed_ratio_limit: 1.0,
+        seed_time_limit_mins: 10,
+        ..seed.settings()
+    };
+    let receiver = Options {
+        initial_peers: vec![addr],
+        ..offline()
+    };
+    let ready = tokio::sync::Notify::new();
+    let uploaded = AtomicU64::new(0);
+    let share = download(
+        &seed.torrent,
+        &relay,
+        &opts,
+        |p| {
+            uploaded.store(p.uploaded, Ordering::Relaxed);
+            if p.total > 0 && p.downloaded == p.total {
+                ready.notify_one();
+            }
+        },
+        CancellationToken::new(),
+    );
+    let receive = async {
+        ready.notified().await;
+        download(
+            &seed.torrent,
+            &dest,
+            &receiver,
+            |_| {},
+            CancellationToken::new(),
+        )
+        .await
+    };
+    timeout(Duration::from_secs(30), async {
+        tokio::try_join!(share, receive)
+    })
+    .await??;
+    assert!(uploaded.load(Ordering::Relaxed) >= seed.data.len() as u64);
+    assert_eq!(fs::read(dest.join("payload.bin"))?, seed.data);
+    assert_eq!(fs::read(relay.join("payload.bin"))?, seed.data);
+    seed.session.stop().await;
+    Ok(())
+}

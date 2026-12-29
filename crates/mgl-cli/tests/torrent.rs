@@ -86,3 +86,39 @@ async fn submit_magnet_run_and_verify_in_separate_processes() {
     assert_eq!(fs::read(root.join("result/payload.bin")).unwrap(), data);
     assert_eq!(run(root, &["verify", "1"]).await["verified"], 1);
 }
+
+#[tokio::test]
+async fn seed_limits_require_opt_in_and_a_finite_ratio() {
+    let dir = tempfile::tempdir().unwrap();
+    let hash = "0123456789012345678901234567890123456789";
+    for flags in [
+        &["--seed-ratio-limit", "1.5"][..],
+        &["--seed-time-limit-mins", "10"],
+        &["--seed", "--seed-ratio-limit", "NaN"],
+        &["--seed", "--seed-ratio-limit=-0.5"],
+    ] {
+        let result = Command::new(env!("CARGO_BIN_EXE_mgl"))
+            .current_dir(dir.path())
+            .args(["--state-dir", "queue", "--json", "add", hash, "--enqueue"])
+            .args(flags)
+            .output()
+            .await
+            .unwrap();
+        assert_eq!(result.status.code(), Some(2), "{result:?}");
+    }
+    let added = run(
+        dir.path(),
+        &[
+            "add",
+            hash,
+            "--enqueue",
+            "--seed",
+            "--seed-ratio-limit",
+            "1.5",
+            "--seed-time-limit-mins",
+            "10",
+        ],
+    )
+    .await;
+    assert_eq!(added["state"], "queued");
+}
