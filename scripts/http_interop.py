@@ -76,6 +76,8 @@ class Endpoint(http.server.BaseHTTPRequestHandler):
                 self.server.handshakes.append("accepted")
         except ssl.SSLError as error:
             self.server.handshakes.append(error.reason)
+        except OSError as error:
+            self.server.handshakes.append(type(error).__name__)
         finally:
             self.server.done.set()
 
@@ -163,7 +165,7 @@ def exercise(binary, root, proxy, direct):
     row = call("download", f"https://{authority}/asset", "-o", root / "tls",
                "--proxy", proxy_url, *flags, expected=1)
     assert row["state"] == "failed" and not (root / "tls").exists()
-    assert proxy.done.wait(5) and proxy.tunnels
+    assert proxy.done.wait(5) and len(proxy.handshakes) == len(proxy.tunnels) > 0
     for target, headers in proxy.tunnels:
         assert target == authority and headers["Proxy-Authorization"] == PROXY_AUTH
         assert all(key not in headers for key in HEADERS)
