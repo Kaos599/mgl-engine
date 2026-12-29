@@ -2,7 +2,7 @@
 
 Use a feature branch from `dev`. Send focused pull requests to `dev` with a regression test and the commands that verified the change. Leave promotion to `main` for explicit maintainer approval.
 
-Install stable Rust with rustfmt and Clippy, a C/C++ toolchain, CMake and Perl for native dependencies. Python 3 runs the integration lab. Node and Java run [TLC](formal/README.md). Keep a clean copy of Maglev v1.8 alongside this repository for paired measurements.
+Install stable Rust with rustfmt and Clippy, a C/C++ toolchain, CMake and Perl for native dependencies. The integration lab uses Python 3.11 or newer and OpenSSL 3 on Linux. Node and Java run [TLC](formal/README.md). Keep a clean copy of Maglev v1.8 alongside this repository for paired measurements.
 
 ```sh
 bash scripts/quality.sh
@@ -11,6 +11,7 @@ cargo test --locked -p mgl-engine --no-default-features --features http
 cargo test --locked -p mgl-engine --no-default-features --features torrent
 cargo build --locked -p mgl-cli
 python3 scripts/reliability.py target/debug/mgl
+python3 scripts/http_interop.py target/debug/mgl
 python3 scripts/consumer.py
 node scripts/formal.js --jobs 2
 ```

@@ -52,3 +52,5 @@ The updated harness adds a third executable, `fork`, which uses the extracted lo
 ```sh
 python3 crates/mgl-torrent/benchmarks/compare.py ../Maglev --mib 64 --rounds 9
 ```
+
+The [ae309ee run](release-ae309ee.json) completed nine optimized rounds on Linux x86-64 with rustc 1.101.0 and an AMD EPYC 9V74. The extracted protocol initialized in 539 µs versus 575 µs for the original. The public MGL adapter took 1,722 µs. Its offline recheck reached verified completion in 47.856 ms versus 47.321 ms for Maglev. See the [report](../../REPORT.md) for the full comparison and interpretation.

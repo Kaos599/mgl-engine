@@ -6,5 +6,8 @@
 - Added an asynchronous job API, SQLite queue, structured events, exclusive foreground worker and standalone CLI.
 - Ported feed matching rules, added media classification and isolated optional playback and service clients.
 - Added local transfer fixtures, crash recovery checks, formal models, feature matrices and paired benchmark harnesses.
+- Added optional seeding limits, including a queue discriminator to keep older workers from ignoring them.
+- Corrected storage error reporting and peer exchange behavior. Added proxy, TLS, full-volume, interface, tracker, DHT, web seed and extension negotiation fixtures.
+- Separated Android routing from the default build. Added Android CLI linking, an emulator lab, ARM64 Windows and iOS cross-builds and a three-way torrent comparison.
 
 The queue format is new. It does not import a Maglev Android installation.

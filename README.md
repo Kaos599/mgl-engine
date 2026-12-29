@@ -40,7 +40,7 @@ mgl remove 2
 - The default directory is `.mgl` under the current directory. Use `--state-dir` or `MGL_STATE_DIR` for a shared queue. Keep it private. Full requests are stored in plaintext. See [SECURITY.md](SECURITY.md).
 - `download`, `add` and `resume` normally try to drain all ready jobs. With an existing worker they submit and return a snapshot. Use `--enqueue` to submit only. `run` recovers interrupted work. `run --watch` waits for more jobs and future schedules. Interrupt the worker to checkpoint. A foreground worker must be running to make progress.
 - `--priority` chooses which waiting job starts first. `--not-before` takes Unix seconds. `--limit` sets a per-transfer byte rate. Global budgets divide evenly across configured slots. Set at least 16384 bytes/s per torrent slot when limiting. Use `--sha256` with an independently verified expected HTTP digest. HTTP headers and proxies are available through `-H` and `--proxy`. Avoid passing secrets through shell history.
-- Give each torrent a dedicated, trusted directory. `add` accepts a local torrent, magnet, hex info hash or a supported HTTPS torrent URL. Supply initial peer addresses with repeatable `--peer IP:PORT` and set the listener with `--listen IP:PORT`. Use `--no-trackers` or `--no-web-seeds` to control those sources. Use `--private` for restricted discovery, `--no-dht` to disable DHT, `--sequential` to prefer piece order and `--seed` to stay active after completion.
+- Give each torrent a dedicated, trusted directory. `add` accepts a local torrent, magnet, hex info hash or a supported HTTPS torrent URL. Supply initial peer addresses with repeatable `--peer IP:PORT` and set the listener with `--listen IP:PORT`. Use `--no-trackers` or `--no-web-seeds` to control those sources. Use `--private` for restricted discovery, `--no-dht` to disable DHT, `--sequential` to prefer piece order and `--seed` to stay active after completion. Add `--seed-ratio-limit 1.5 --seed-time-limit-mins 30` to stop at either threshold. [Seed counters](docs/torrent.md) reset when the transfer restarts.
 - Wait for `active: false` after a stop. Cancellation is terminal. Removal forgets a stopped record. Neither operation deletes published files. HTTP cancellation discards private partials. Torrents retain data and resume information. Verification requires an idle worker and a completed row.
 - `--json` prints a machine-readable result. Exit 0 indicates success or accepted intent. A background job can fail later. Exit 1 indicates a transfer, storage or verification failure, 2 invalid input, 3 missing ID, 4 ownership or state conflict, and 130 a graceful interruption. Clap usage errors go to standard error.
 
@@ -82,6 +82,7 @@ The [independent client](examples/sdk/src/main.rs) handles both protocols. Run `
 | --- | --- |
 | `http` | [HTTP driver](docs/http.md), typed one-file requests, redirects, cookies, authentication, retries, ranges and proxy handling |
 | `torrent` | [Torrent adapter](docs/torrent.md), patched rqbit, peer and tracker controls, selective and sequential transfer |
+| `android-boost` | Opt in to the Android HTTP socket routing adapter. The host supplies the network handle. |
 | `hls`, `dash` | HTTP playlist and manifest parsing, segment planning and driver support. Hosts finish streams needing platform muxers. |
 | `links` | Exposes the HTTP driver's share-link resolver at `mgl_engine::links`. HTTP itself uses these rules. |
 | `streaming` | Local partial torrent playback with `StreamServer` |
@@ -90,7 +91,7 @@ The [independent client](examples/sdk/src/main.rs) handles both protocols. Run `
 | `debrid` | Five provider clients, token handling and pure job transitions. The host owns account storage and job execution. |
 | `media`, `subtitles` | MP4 tagging, Ogg Opus writing, lyrics and subtitle cue layout. Use `mgl-media` alone for offline processing. |
 
-The default features are `http,torrent`. For a minimal HTTP build run `cargo build --locked -p mgl-engine --no-default-features --features http`. Substitute `torrent` for a torrent-only build. Keep the [Android verifier instructions](docs/torrent.md) in mind when consuming from another Cargo workspace.
+The default features are `http,torrent`. For a minimal HTTP build run `cargo build --locked -p mgl-engine --no-default-features --features http`. Substitute `torrent` for a torrent-only build. For Android and iOS, see [consumer overrides and platform constraints](docs/architecture/platforms.md).
 
 ## Engineering and provenance
 

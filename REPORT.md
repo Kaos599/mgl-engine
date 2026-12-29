@@ -1,6 +1,6 @@
 # MGL Engine extraction and verification report
 
-**Disposition** — suitable for controlled standalone integration with trusted local storage. Keep production migration and promotion to main on hold. The engine can transfer files independently of the app. Endurance, mobile execution, external interoperability and startup latency still require work.
+**Disposition** — suitable for controlled standalone integration with trusted local storage. Keep production migration and promotion to main on hold. The engine can transfer files independently of the app. Device testing, sustained operation, external interoperability and first-start latency still require work.
 
 The source is [Maglev 1.8 final](https://github.com/Kaos599/Maglev/tree/de80a1dcf3865e2352f253a4783e006f95d6b5ea). The transfer revision is [7483394](https://github.com/Kaos599/mgl-engine/commit/7483394ca959d7e07204a920064e36c7c3625562). The scheduler follow-up is [dc7a126](https://github.com/Kaos599/mgl-engine/commit/dc7a12686153b617d88e0ae6fa8dd516dc13494f). HTTP admission under descriptor exhaustion was corrected in [7190a29](https://github.com/Kaos599/mgl-engine/commit/7190a290f86b999a3dff1b60ed038cc7104e62ae). All changes target dev. No changes were made to Maglev or main. No package or public release was published.
 
@@ -10,7 +10,7 @@ The source is [Maglev 1.8 final](https://github.com/Kaos599/Maglev/tree/de80a1dc
 | --- | --- |
 | mgl-engine | Typed requests, SQLite queue, per-output reservations, exclusive worker lock, earliest start and priority, per-slot and per-job rate budgets, offline holds, progress, events, snapshots, aggregate counters, structured errors, verification, recovery and graceful cancellation |
 | mgl-http | HTTP(S), ranges, parallel segments and adaptive splitting, retry and fallback, redirects, cookies, authentication, proxy and headers, completion receipts, local no-replace publication, checkpoint validation, optional SHA-256, manager APIs for sign-in, links, HLS and DASH |
-| mgl-torrent | Maglev’s modified rqbit, v1 magnets, hex hashes, local or remote torrent files, selection, priority, sequential preference, piece validation, restart from metadata, seeding, limits, peer controls, TCP, uTP, DHT, trackers, PEX and web-seed support |
+| mgl-torrent | Maglev’s modified rqbit, v1 magnets, hex hashes, local or remote torrent files, selection, priority, sequential preference, piece validation, restart from metadata, optional seeding ratio and time limits, peer controls, TCP, uTP, DHT, trackers, PEX and web-seed support |
 | mgl-policy | Admission arithmetic, storage guard, scheduling and weekly windows, network holds, retry classification and rate calculations. The application supplies observations. |
 | mgl-feeds and mgl-sniffer | RSS, Atom and torznab parsing, rule matching, episode selection, URL, MIME and observed media classification |
 | mgl-streaming and mgl-debrid | Local range-based partial torrent playback and five provider clients with token and job state APIs |
@@ -24,18 +24,25 @@ Use the [README](README.md) for commands, [queue contract](docs/architecture/que
 | Rank | PR | Impact and risk |
 | ---: | --- | --- |
 | 1 | [#3 Transfer drivers, durable worker, CLI and verification](https://github.com/Kaos599/mgl-engine/pull/3) | Critical scope, high integration risk. Includes upstream source, vendor changes, filesystem behavior and concurrency. Review protocol adapters, ownership and publication first. |
-| 2 | [#2 Transfer policies](https://github.com/Kaos599/mgl-engine/pull/2) | High impact, medium risk. Host observations and unit conversions affect scheduling, storage and network use. |
-| 3 | [#5 Worker completion latency](https://github.com/Kaos599/mgl-engine/pull/5) | High impact, medium concurrency risk. Waits on transfer tasks directly, preserves periodic progress checks and benchmarks against the PR base. |
-| 4 | [#6 HTTP checkpoint admission](https://github.com/Kaos599/mgl-engine/pull/6) | High impact, narrow risk. A new standalone transfer must acquire a saved identity before starting network I/O. |
-| 5 | [#1 Workspace, media and subtitles](https://github.com/Kaos599/mgl-engine/pull/1) | Foundational, medium risk. Preserves GPL terms and extracts binary writers with byte-level tests. |
-| 6 | [#4 Feed rules and media discovery](https://github.com/Kaos599/mgl-engine/pull/4) | Optional, medium risk. Classification and title matching can influence automatic additions. The caller retains policy control. |
-| 7 | [#7 Verification record](https://github.com/Kaos599/mgl-engine/pull/7) | Low operational risk. Records measurements, migration gates, platform findings and reproduction instructions. |
+| 2 | [#13 Peer exchange and local discovery](https://github.com/Kaos599/mgl-engine/pull/13) | High impact and risk. Filters addresses before transmission, honors withdrawals and tests tracker, DHT, PEX and web seed behavior. |
+| 3 | [#8 Bounded seeding](https://github.com/Kaos599/mgl-engine/pull/8) | High impact and risk. Changes job admission, automatic stopping and completion races. Review old-worker behavior and session-scoped counters. |
+| 4 | [#2 Transfer policies](https://github.com/Kaos599/mgl-engine/pull/2) | High impact, medium risk. Host observations and unit conversions affect scheduling, storage and network use. |
+| 5 | [#5 Worker completion latency](https://github.com/Kaos599/mgl-engine/pull/5) | High impact, medium concurrency risk. Waits on transfer tasks directly, preserves periodic progress checks and benchmarks against the PR base. |
+| 6 | [#6 HTTP checkpoint admission](https://github.com/Kaos599/mgl-engine/pull/6) | High impact, narrow risk. A new standalone transfer must acquire a saved identity before starting network I/O. |
+| 7 | [#12 Full volume and route change](https://github.com/Kaos599/mgl-engine/pull/12) | High impact, medium risk. Exposes storage causes to callers. Runs the worker unprivileged against a disposable filesystem and network. |
+| 8 | [#9 Mobile and ARM64 builds](https://github.com/Kaos599/mgl-engine/pull/9) | High impact, medium risk. Separates Android routing, changes an Apple socket dependency and checks mobile binaries. |
+| 9 | [#1 Workspace, media and subtitles](https://github.com/Kaos599/mgl-engine/pull/1) | Foundational, medium risk. Preserves GPL terms and extracts binary writers with byte-level tests. |
+| 10 | [#4 Feed rules and media discovery](https://github.com/Kaos599/mgl-engine/pull/4) | Optional, medium risk. Classification and title matching can influence automatic additions. The caller retains policy control. |
+| 11 | [#11 HTTP interoperability](https://github.com/Kaos599/mgl-engine/pull/11) | Medium impact, low risk. Exercises proxy and certificate scope with controlled origins. |
+| 12 | [#10 Offline restart measurements](https://github.com/Kaos599/mgl-engine/pull/10) | Medium impact, low risk. Adds a direct fork control and repeats the full payload check without peers. |
+| 13 | [#7 Verification record](https://github.com/Kaos599/mgl-engine/pull/7) | Low operational risk. Records measurements, migration gates, platform findings and reproduction instructions. |
+| 14 | [#14 Qualification update](https://github.com/Kaos599/mgl-engine/pull/14) | Low operational risk. Consolidates raw measurements, platform results, integration constraints and release gates. |
 
 The media, policy and discovery PRs were merged into dev before the drivers. The transfer PR is large because it preserves original code, tests, formal models and vendor history together. Its commits separate the initial extraction from subsequent fixes. Future changes should keep protocol and workflow changes independently reviewable.
 
 ## 3. Parity with Maglev 1.8
 
-[PARITY.md](PARITY.md) lists each implemented capability, evidence and gaps. [MIGRATION.md](MIGRATION.md) maps Rust, Kotlin, JNI and application code, including the 123 distinct native entry points. [The torrent inventory](docs/torrent-inventory.tsv) compares 158 file entries with the registry and tagged trees. The [original ledger](vendor/librqbit/MAGLEV_PATCH.md) explains Maglev’s protocol patches.
+[PARITY.md](PARITY.md) lists each implemented capability, evidence and gaps. [MIGRATION.md](MIGRATION.md) maps Rust, Kotlin, JNI and application code, including the 123 distinct native entry points. [The torrent inventory](docs/torrent-inventory.tsv) compares 159 file entries with the registry and tagged trees. The [iOS socket override](vendor/librqbit-dualstack-sockets/MGL_PATCH.md) records its separate registry source and patch. The [original ledger](vendor/librqbit/MAGLEV_PATCH.md) explains Maglev’s protocol patches.
 
 Direct HTTP byte transfers retain the original state machine and range recovery. The adapter adds output reservations, a private stage, checksum verification and no-replace publication. The torrent library retains peer discovery, streaming, file controls and piece checks. The adapter uses verified metadata and a full recheck instead of trusting a stored bitfield. It corrects an extra piece hash at exact payload boundaries. Both protocols share the new queue. The queue does not import Android profile state or implement host-owned delivery and platform policy automatically.
 
@@ -96,20 +103,42 @@ The [worker comparison](https://github.com/Kaos599/mgl-engine/actions/runs/52524
 
 The measured post-change recovery after two process kills was 150.7 ms. Zero block reads reflect cached data on these runs. The idle observations include startup and termination. Use longer idle intervals for battery or steady-state projections. The later HTTP admission error change has separate correctness coverage and is outside this performance sample.
 
+### First startup versus restart
+
+The [three-way qualification run](https://github.com/Kaos599/mgl-engine/actions/runs/52528295400) measured [nine rotating rounds](benchmarks/torrent/release-ae309ee.json) at ae309ee with rustc 1.101.0 on Linux x86-64, AMD EPYC 9V74. Each process transferred 64 MiB over TCP, checked the bytes, stopped the seed, reopened the same receiver without discovery and checked the bytes again. Restart uses a warm filesystem. Resource figures cover both sessions.
+
+| Median | Maglev protocol | Extracted fork | MGL adapter |
+| --- | ---: | ---: | ---: |
+| New receiver initialization, ms | 0.575 | 0.539 | 1.722 |
+| Verified rate, MiB/s | 194.88 | 195.44 | 194.24 |
+| Restart initialization, ms | 47.318 | 48.094 | 47.855 |
+| Restart through verification, ms | 47.321 | 48.097 | 47.856 |
+| CPU, s | 0.842 | 0.822 | 0.835 |
+| Peak RSS, KiB | 144,712 | 144,872 | 145,192 |
+| Output blocks | 262,168 | 262,168 | 262,184 |
+| Stripped fixture bytes | 10,773,248 | 10,766,864 | 11,015,792 |
+
+The direct fork control narrows the repeatable first-start regression to the adapter path. Its fresh initialization adds 1.147 ms over the tagged protocol and 1.183 ms over the extracted fork. The adapter saves durable metadata before writing payloads. The comparison cannot apportion that delay among locking, metadata validation and storage barriers. A full recheck on restart differed by 1.13% from the tagged protocol. Initial throughput differed by −0.32%. A file recheck cannot establish the speed of trusting a prior bitfield.
+
+The accompanying [12 HTTP pairs](benchmarks/http/results/release-ae309ee.json) on an EPYC 9V45 used four segments and 128 MiB. Maglev and MGL measured 127.39 and 127.13 MiB/s (−0.20%), CPU 101.4 and 100.4 ms, response start 6.04 and 5.70 ms, and identical 34,324 KiB peak RSS and 262,224 output blocks. The [queue run](benchmarks/linux/ae309ee-queue.json) enqueued 10,000 jobs in 10.800 s, listed them in 10.235 ms and reopened for statistics in 11.105 ms. Mean pause passes took 7.916 s without and 7.881 s with a subscriber. The [candidate](benchmarks/linux/ae309ee-resources.json) took 162.1 ms for the median CLI trial and [292.7 ms](benchmarks/linux/ae309ee-recovery.json) after two process kills.
+
+A separate [seeding change comparison](https://github.com/Kaos599/mgl-engine/actions/runs/52527817075) on an EPYC 7763 used [12 paired CLI trials](benchmarks/linux/3183aed-latency.json) against abf13be. The HTTP workload took 59.36 versus 59.47 ms. The stripped CLI grew from 14,996,352 to 15,029,888 bytes. [Recovery after two kills](benchmarks/linux/3183aed-recovery.json) took 51.7 ms. This tests for unrelated HTTP regressions. The protocol measurements precede the later PEX and storage fixes. Do not extrapolate them to all builds, networks or hardware.
+
 ## 5. Platform compatibility
 
 See [portability CI](https://github.com/Kaos599/mgl-engine/actions/runs/52522399108) and [host requirements](docs/architecture/platforms.md). Desktop coverage consists of native binaries, queue tests, torrent fixtures and standalone HTTP. Linux additionally runs the imported HTTP suite. The full black-box HTTP process lab runs on Linux x86-64.
 
 | Target | Evidence | Remaining boundary |
 | --- | --- | --- |
-| Linux x86-64 | Local builds and native CI | Service integration, network changes and power loss |
+| Linux x86-64 | Local builds and native CI | Service integration, physical interface changes and power loss |
 | Linux ARM64 | Native CI | Actual target storage and network environment |
 | macOS ARM64 | Native CI | App sandbox, signing and deployment |
 | macOS x86-64 | Native CI | Long-path and filesystem alias testing |
 | Windows x86-64 | Native CI | ACL policy, reparse points, removable storage and directory durability |
-| Android ARM64, ARMv7, x86-64 | cargo-ndk API 24 rlib builds | No APK, JNI linkage, device or emulator execution |
-| Windows ARM64 | Cargo dependency resolution, 282 normal tree entries | MSVC ARM64 build and native execution |
-| iOS ARM64 | Cargo dependency resolution, 266 normal tree entries | SDK build, signing, suspension behavior and device execution |
+| Android ARM64, ARMv7 | API 24 linked CLIs with and without Android routing, ELF inspection | ARM device tests, older kernels and application process restrictions |
+| Android x86-64 | API 24 linked CLI and test binaries | Emulator qualification in progress, no APK or JNI bridge |
+| Windows ARM64 | [Linked MSVC CLI](https://github.com/Kaos599/mgl-engine/actions/runs/52530266192/job/162521599652) | Native ARM64 execution |
+| iOS ARM64 | [Apple SDK library build](https://github.com/Kaos599/mgl-engine/actions/runs/52530266192/job/162521599605) with the socket override | App linkage, signing, suspension behavior and device execution |
 
 ## 6. Binary and dependency comparison
 
@@ -123,15 +152,17 @@ The first [optimized Linux CLI](benchmarks/linux/2e22cba-resources.json) was 14,
 | MGL combined | 269 |
 | MGL CLI | 284 |
 
-Count the unique rows from `cargo tree --locked --edges normal --prefix none` after removing duplicate markers. The workspace lockfiles count 392 packages for the original core and 403 for MGL across broader optional, target and test graphs. Locked packages and linked dependencies measure different things. Minimal trees exclude unrelated extensions. The source’s JNI facade is absent. Restricting DHT timestamps to UTC also removes a transitive Android system-properties dependency from the normal Android graphs. Cargo patches remain a consumer-level concern for Android TLS.
+Count the unique rows from `cargo tree --locked --edges normal --prefix none` after removing duplicate markers. The workspace lockfiles count 392 packages for the original core and 403 for MGL across broader optional, target and test graphs. Locked packages and linked dependencies measure different things. Minimal trees exclude unrelated extensions. The source’s JNI facade is absent. Restricting DHT timestamps to UTC also removes a transitive Android system-properties dependency from the normal Android graphs. Consumers need root-level Cargo overrides for Android TLS and iOS socket binding.
 
 ## 7. Reliability and review
+
+The initial qualification below covers the first seven PRs. The follow-up results include the additional tests and policy changes in PRs 8–13.
 
 | Exercise | Evidence and scope |
 | --- | --- |
 | External Rust integration | [Checks](https://github.com/Kaos599/mgl-engine/actions/runs/52522399088) builds a new Cargo application outside the workspace. A second local test consumed commit 271b3e4 through a Git dependency using its own lockfile and verified 77,824 bytes from a controlled server. |
 | Independent features | HTTP only, torrent only and combined HTTP, torrent, HLS, DASH and media jobs. Workspace Clippy covers all features. The SDK gate checks formatting and dependency separation. |
-| Queue and CLI | 13 Linux queue tests including command interleavings, unsupported protocols, malformed rows, corrupt headers, SQLite full, path ownership, invalid timestamps and two-client updates. The magnet CLI regression submits, drains and verifies using three separate processes. |
+| Queue and CLI | 13 initial Linux queue tests including command interleavings, unsupported protocols, malformed rows, corrupt headers, SQLite full, path ownership, invalid timestamps and two-client updates. The magnet CLI regression submits, drains and verifies using three separate processes. |
 | HTTP | 1,133 unit cases and six public adapter cases passed on both Linux architectures. Imported state-machine, server, authentication, range, stream and storage cases plus public adapter tests. Fixtures cover stale validators, interruption, refusal, short responses, publication replay and injected directory sync errors. |
 | Torrent | 21 Linux unit tests and six peer tests. Real loopback transfer over TCP and uTP, magnet metadata, peer loss, selection, offline verification, corrupted pieces and repair. The shutdown regression keeps a resize blocked beyond 1.3 seconds. |
 | Other modules | 75 policy tests, 80 media tests, a separate 14-test subtitle-only run, six feed tests, four classifier tests, 122 debrid tests and 13 streaming tests. Overlapping feature runs are not additive. |
@@ -146,13 +177,22 @@ The adversarial review was performed by a separate agent. It covered request int
 
 The [scheduler matrix](https://github.com/Kaos599/mgl-engine/actions/runs/52524023750) and [HTTP admission checks](https://github.com/Kaos599/mgl-engine/pull/6/checks) cover the follow-ups. The latter adds one unit regression to the 1,133-case HTTP suite.
 
-The test investigation also found several assumptions about machine timing. Tests now coordinate request order with notifications and fixtures with explicit range boundaries. The final local HTTP binary built before the kept-link fix passed 1,132 of 1,133 cases. Its remaining failure came from a competing pasted link arriving after the simulated slow probe had finished. The replacement fixture holds that probe until explicitly released. Both [Linux x86-64](https://github.com/Kaos599/mgl-engine/actions/runs/52522399108/job/162495016148) and [ARM64](https://github.com/Kaos599/mgl-engine/actions/runs/52522399108/job/162495016147) then passed all 1,133 cases and six adapter tests.
+The test investigation also found several assumptions about machine timing. Tests now coordinate request order with notifications and fixtures with explicit range boundaries. The local HTTP binary built before the kept-link fix passed 1,132 of 1,133 cases. Its remaining failure came from a competing pasted link arriving after the simulated slow probe had finished. The replacement fixture holds that probe until explicitly released. Both [Linux x86-64](https://github.com/Kaos599/mgl-engine/actions/runs/52522399108/job/162495016148) and [ARM64](https://github.com/Kaos599/mgl-engine/actions/runs/52522399108/job/162495016147) then passed all 1,133 cases and six adapter tests.
+
+### Follow-up qualification
+
+- The [combined development build](benchmarks/linux/5aac934-combined.json) used Git tree `5aac93428c2f4bb97db777387aaa9e9c1c30a500` with the implementation changes through #13, rustc 1.101.0 and Linux x86-64. A fresh external Cargo project resolved that build via a local Git dependency and its own lockfile, then verified 77,824 bytes. The CLI recovered 16 MiB after three forced exits, recovered after both file-size and descriptor limits, passed the HTTP proxy lab and completed eight additional policy cycles. All four worker and 17 private-discovery model configurations reproduced their specified outcomes.
+- A [905.1-second local worker run](benchmarks/linux/abf13be-soak.json) at abf13be completed 307 policy cycles and 768 requests, producing 154 verified completions and 153 cancellations. The development CLI ran with `python3 scripts/soak.py <binary> --seconds 900`. The checks cover queue cleanup and stage removal.
+- The [Linux full-volume job](https://github.com/Kaos599/mgl-engine/actions/runs/52529687236/job/162519646414) initially exposed an unhelpful `paused` error. The corrected adapter reported `DISK_FULL` with 524,288 bytes recorded, withheld publication, resumed after storage was restored and verified [16 MiB](benchmarks/linux/83a9545-faults.json). A second transfer crossed two virtual Ethernet interfaces under an explicit offline hold. The origin saw two source addresses. Transparent failover and physical radio changes remain separate.
+- The HTTP lab observed 12 proxy requests, three conditional ranges and four direct requests. The CLI rejected an unknown issuer through CONNECT. A separate driver test accepted a temporary issuer scoped to one client, rejected the wrong host and confirmed that a new default client still rejected the issuer.
+- The updated queue and CLI suite covers 15 engine tests and two CLI integrations. The updated torrent suite covers 25 unit tests, seven loopback cases, restricted and public HTTP trackers, UDP DHT bootstrap and announcement, BEP 10/11 negotiation and a BEP 19 transfer. The web seed test uses a low-level client confined to one HTTP fixture. The public adapter rejects both HTTP and HTTPS loopback seeds.
+- Review found two seeding races. Legacy workers now skip bounded jobs, and worker shutdown after a successful seed stop preserves completion. Tests also reproduced dropped-peer connections and disabled extension sends against the old fork. Corrections cover filtering before encoding, incremental extension updates, withdrawals, duplicate senders and re-enablement. Full-volume and peer-discovery follow-ups use deterministic fixtures. They do not establish behavior on arbitrary networks.
 
 ## 8. Open limitations
 
 - The relative torrent startup penalty remains unresolved. Repeat on matched machines, including restart with existing data. No long-term performance or WAN parity claim is supported.
-- Network holds are asynchronous. A host must supply metering, route and battery observations. Use OS policy for hard network isolation. Automatic interface binding, host retry jobs, seed-ratio enforcement and global statistics history remain separate.
-- Test public and private tracker behavior, PEX, DHT, HTTPS web seeds, proxy chains and live provider interoperability in controlled environments. Current coverage combines extracted code and local fixtures. No public swarm or paid provider account was needed.
+- Network holds are asynchronous. A host must supply metering, route and battery observations. Use OS policy for hard network isolation. The host supplies Android network handles. Seed limits apply per transfer invocation, so pause, configuration changes and restart can reset accounting. Host retry jobs and global statistics history remain separate.
+- Extend the isolated tracker, PEX and DHT fixtures to multi-host networks and test external HTTPS web seeds, proxy chains and live providers. Current coverage combines extracted code and local fixtures. No public swarm or paid provider account was needed.
 - SQLite and torrent metadata can contain plaintext credentials. Use a private local account and [data-handling guidance](SECURITY.md). No shared state on network drives. Short-name aliases, external writers, case-insensitive Linux and Android volumes and physical hot removal require further deployment checks.
 - SQLite full and injected I/O errors do not establish hardware power-loss durability on separate volumes. Windows directory sync is best effort. Recheck files after unexpected power loss. A stalled filesystem can delay shutdown.
 - Validate actual hardware exhaustion, larger libraries and multi-day runs. The 24-hour lab is available. A full uninterrupted 24-hour qualification has not been completed.

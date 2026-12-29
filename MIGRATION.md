@@ -78,3 +78,10 @@ The 123 Kotlin `external fun` names in [NativeCore.kt](https://github.com/Kaos59
 | Encoders and tags | `Mp3Open`, `Mp3Encode`, `Mp3Finish`, `Mp3Abort`, `OpusOpen`, `OpusWrite`, `OpusFinish`, `OpusAbort`, `Mp4Tag`, `AddLyrics`, `Mp4Embed` |
 | Naming and version | `SortPreview`, `Version` |
 | Excluded browser hooks | `FiltersCompile`, `FiltersLoad`, `FiltersCheck`, `FiltersInspect`, `FiltersDrop`, `FiltersCosmetic`, `FiltersHiddenIds`, `FiltersResources`, `FiltersRedirect`, `FiltersRewrite` |
+
+## Standalone integration changes
+
+* `engine/tick.rs` supplies the seed ratio, elapsed time and counter reset rules in `mgl-torrent/src/seeding.rs`. Limits are serialized. Accounting restarts on each transfer invocation. A legacy worker skips the new internal protocol value `torrent_limited`. No import of past uploads or waivers is implied.
+* The HTTP manager stores full and unavailable volumes as storage pauses. The standalone adapter reports `DISK_FULL` and `STORAGE_UNAVAILABLE` so a separate controller can remedy the cause before resuming. The SQL worker remains the owner of explicit user pauses.
+* The [fork inventory](docs/torrent-inventory.tsv) covers PEX scope filtering, dropped peers and renegotiation. The [Apple socket patch](vendor/librqbit-dualstack-sockets/MGL_PATCH.md) covers the additional dependency override. Host workspaces must opt into the [applicable patches](docs/architecture/platforms.md) at the root.
+* Android network selection in the HTTP driver requires `android-boost`. Default Android builds keep the routing registry off. Kotlin must supply a real network handle and manage route policy. The feature does not port the Android foreground service or torrent mobile policy.
