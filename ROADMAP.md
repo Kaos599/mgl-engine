@@ -24,14 +24,13 @@ Use [Maglev 1.8 final](https://github.com/Kaos599/Maglev/releases/tag/v1.8), com
 - [x] Exercise local tracker, PEX, DHT and web seed transfers and correct peer exchange in [#13](https://github.com/Kaos599/mgl-engine/pull/13).
 - [x] Test three fresh Git clients plus forced restart, piece repair, replacement peer and bounded upload with libtorrent in [#15](https://github.com/Kaos599/mgl-engine/pull/15). See the [observations](benchmarks/linux/05be8e4-consumers.json).
 - [x] Reuse decoded metainfo during transfer admission, consolidate bounded local reads and measure the [metadata and resume stages](benchmarks/torrent/README.md#local-metadata-stages).
+- [x] Recheck the hosted workflows after the visibility change and verify anonymous Cargo consumption from the public HTTPS Git repository.
 
 See the [verification report](REPORT.md) for scope, evidence and remaining limitations.
 
 ## Remaining promotion gates
 
-Restore GitHub Actions scheduling after the account billing block. Recheck the open evidence and lab PRs and the dev push before relying on their hosted results.
-
-1. Repeat optimized paired trials on idle, matched hardware. Include TLS, congested networks and mixed queues. Profile the remaining first-start cost. Keep all results, investigate differences over 5% and attach the commands, toolchain and hardware.
+1. Repeat optimized paired trials on idle, matched hardware. Include TLS, congested networks and mixed queues. Investigate the remaining first-start cost on target volumes without weakening the storage barriers. Keep all results, investigate differences over 5% and attach the commands, toolchain and hardware.
 2. Exercise large sparse payloads and 24-hour transfers with traffic shaping. Exercise physical handoff and proxy changes beyond the virtual interface test. Test real full volumes, removal, case folding, power loss and file delivery on every supported filesystem.
 3. Check tracker, DHT, PEX and web-seed interoperability in controlled multi-host swarms. Reconcile historical seeding counters and benchmark verified fast resume before relying on it for large libraries.
 4. Validate the app migration on disposable state. Port any required move, delivery, retry, secret storage and historical analytics behavior. See [platform decisions](docs/architecture/platforms.md) for Android ABI, iOS, Windows ARM64 and C/Swift tests.

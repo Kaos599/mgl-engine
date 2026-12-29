@@ -39,7 +39,7 @@ A successful metadata resolution creates an atomically installed `.mgl.resume` f
 
 ## Provenance and adaptations
 
-All rqbit crates are Apache-2.0. The uTP transport and dual-stack socket helper are version 0.7.0. The other rqbit crates are 9.1.0. License files are included. The two Maglev forks and Maglev's rustls-platform-verifier replacement are copied from the tagged source. Registry archives are pinned below by SHA-256.
+All rqbit crates are Apache-2.0. The uTP transport and dual-stack socket helper are version 0.7.0. The other rqbit crates are 9.1.0. License files are included. The two Maglev forks and Maglev's rustls-platform-verifier replacement are copied from the tagged source. Registry archives are pinned below by SHA-256. The Maglev column in the inventory uses tagged files for the two forks and the exact Cargo.lock registry archives for other crates. A dash means that the file is absent from that source. Only rows with a difference between sources are listed.
 
 | Crate | Archive checksum |
 | --- | --- |
@@ -58,7 +58,7 @@ All rqbit crates are Apache-2.0. The uTP transport and dual-stack socket helper 
 * MGL adds the sequential option in session.rs, torrent_state/mod.rs, torrent_state/initializing.rs and chunk_tracker.rs. The Maglev app originally stored this setting without an independent piece-order toggle.
 * The core length calculations reject zero piece size, overflowing file totals and unrepresentable chunk counts. The adapter additionally checks piece hash count, output paths, conflicting file sizes, existing links and index selection.
 * The creator now closes a partial final piece even if the last member is empty and omits the spurious empty hash on exact multiples. The loopback benchmark exposed the tagged fixture creator adding that hash at exactly 16 MiB.
-* Non-Unix TLS initialization bypasses the Linux-only provider fallback. The Windows file backend handles short zero-byte writes, reopens lazily created boundary files before sparse marking and dereferences its resize guard explicitly. Windows still requires native validation.
+* Non-Unix TLS initialization bypasses the Linux-only provider fallback. The Windows file backend handles short zero-byte writes, reopens lazily created boundary files before sparse marking and dereferences its resize guard explicitly. Native x86-64 Windows checks run in the portability matrix. Removable drives and power loss still require target-specific validation.
 * The source and web modules adapt Maglev's source.rs, trackers.rs, engine/add.rs and http_dl/rules.rs. The adapter enforces HTTPS for downloaded metadata, caps it at 10 MiB, disables automatic proxy use for untrusted web seeds and validates parsed URLs. Callers can fetch other torrent files separately. Pure v2 magnets remain unsupported.
 * Cargo applications embedding MGL on Android must apply the workspace rustls-platform-verifier patch in their own root to use Maglev's bundled Mozilla trust roots. Cargo does not propagate a dependency's patch table. On desktop, a downstream unpatched build instead uses the platform verifier.
 
