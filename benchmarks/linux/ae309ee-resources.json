@@ -1,0 +1,83 @@
+{
+  "binary_bytes": 14996352,
+  "idle": {
+    "elapsed_s": 3.0721858370000064,
+    "rss_kib": 8716,
+    "wait4_rss_kib": 43112,
+    "read_bytes": 0,
+    "write_bytes": 32768,
+    "cpu_s": 0.006848999999999999
+  },
+  "trials": [
+    {
+      "elapsed_s": 0.2799116359999516,
+      "rss_kib": 19272,
+      "wait4_rss_kib": 43240,
+      "read_bytes": 0,
+      "write_bytes": 16990208,
+      "cpu_s": 0.042704,
+      "mib_s": 57.1608963051567,
+      "headers_s": 0.008390113000018573
+    },
+    {
+      "elapsed_s": 0.16211627799998496,
+      "rss_kib": 18488,
+      "wait4_rss_kib": 59880,
+      "read_bytes": 0,
+      "write_bytes": 16990208,
+      "cpu_s": 0.04171,
+      "mib_s": 98.69459253192011,
+      "headers_s": 0.007349176999923657
+    },
+    {
+      "elapsed_s": 0.15992531300003066,
+      "rss_kib": 19804,
+      "wait4_rss_kib": 59880,
+      "read_bytes": 0,
+      "write_bytes": 16990208,
+      "cpu_s": 0.043864,
+      "mib_s": 100.04670117479735,
+      "headers_s": 0.007545718000073975
+    },
+    {
+      "elapsed_s": 0.1613444919998983,
+      "rss_kib": 18052,
+      "wait4_rss_kib": 59880,
+      "read_bytes": 0,
+      "write_bytes": 16990208,
+      "cpu_s": 0.04174799999999999,
+      "mib_s": 99.16669482593855,
+      "headers_s": 0.007676693999997042
+    },
+    {
+      "elapsed_s": 0.16361388200004967,
+      "rss_kib": 18204,
+      "wait4_rss_kib": 59880,
+      "read_bytes": 0,
+      "write_bytes": 16990208,
+      "cpu_s": 0.043288,
+      "mib_s": 97.79121309520144,
+      "headers_s": 0.007210880999991787
+    },
+    {
+      "elapsed_s": 0.16120490399998744,
+      "rss_kib": 18848,
+      "wait4_rss_kib": 59880,
+      "read_bytes": 0,
+      "write_bytes": 16990208,
+      "cpu_s": 0.042218,
+      "mib_s": 99.25256368132105,
+      "headers_s": 0.007236058999978923
+    },
+    {
+      "elapsed_s": 0.16220526999995855,
+      "rss_kib": 18340,
+      "wait4_rss_kib": 59880,
+      "read_bytes": 0,
+      "write_bytes": 16990208,
+      "cpu_s": 0.042214,
+      "mib_s": 98.64044491281997,
+      "headers_s": 0.007405329999983223
+    }
+  ]
+}

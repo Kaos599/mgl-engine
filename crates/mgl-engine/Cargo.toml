@@ -1,0 +1,56 @@
+[package]
+name = "mgl-engine"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-only"
+description = "Persistent multi-protocol download scheduler"
+publish = false
+
+[features]
+android-boost = ["http", "mgl-http/android-boost"]
+default = ["http", "torrent"]
+http = ["dep:mgl-http"]
+torrent = ["dep:mgl-torrent"]
+hls = ["http", "mgl-http/hls"]
+dash = ["http", "mgl-http/dash"]
+media = ["mgl-media/media"]
+subtitles = ["mgl-media/subtitles"]
+
+sniffer = ["dep:mgl-sniffer"]
+feeds = ["dep:mgl-feeds"]
+search = ["dep:mgl-search"]
+streaming = ["torrent", "dep:mgl-streaming"]
+debrid = ["dep:mgl-debrid"]
+links = ["http"]
+
+[dependencies]
+mgl-sniffer = {path="../mgl-sniffer", optional=true}
+mgl-feeds = {path="../mgl-feeds", optional=true}
+mgl-search = { path = "../mgl-search", optional = true }
+mgl-streaming = {path="../mgl-streaming", optional=true}
+mgl-debrid = {path="../mgl-debrid", optional=true}
+mgl-policy = { path = "../mgl-policy" }
+mgl-http = { path = "../mgl-http", optional = true }
+mgl-torrent = { path = "../mgl-torrent", optional = true }
+mgl-media = { path = "../mgl-media", optional = true, default-features = false }
+parking_lot = "0.12"
+rusqlite = { version = "0.44", features = ["bundled", "fallible_uint"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+libc = "0.2"
+thiserror = "2"
+tokio = { version = "1", features = ["sync", "rt-multi-thread", "macros", "time"] }
+tokio-util = "0.7"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["test-util"] }
+tempfile = "3"
+proptest = "1"
+
+[[example]]
+name = "queue_bench"
+required-features = ["http"]
+
+[target.'cfg(any(windows, target_os = "macos", target_os = "ios"))'.dependencies]
+icu_normalizer = { version = "2.4", default-features = false, features = ["compiled_data"] }

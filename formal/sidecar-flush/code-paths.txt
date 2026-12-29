@@ -1,0 +1,4 @@
+crates/mgl-http/src/http_dl/driver/dispatch.rs
+crates/mgl-http/src/http_dl/driver/manager.rs
+crates/mgl-http/src/http_dl/driver/segments.rs
+crates/mgl-http/src/http_dl/sidecar.rs

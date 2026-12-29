@@ -1,0 +1,16 @@
+[
+  {
+    "limit": "--fsize=4194304",
+    "returncode": -25,
+    "state": "running",
+    "error": null,
+    "recovered_seconds": 3.43960267500006
+  },
+  {
+    "limit": "--nofile=12",
+    "returncode": 1,
+    "state": "failed",
+    "error": "STORAGE_UNAVAILABLE",
+    "recovered_seconds": 2.377446301999953
+  }
+]

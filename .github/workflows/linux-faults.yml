@@ -1,0 +1,28 @@
+name: Linux fault injection
+on:
+  pull_request:
+    branches: [dev, main]
+    paths:
+      - '.github/workflows/linux-faults.yml'
+      - 'scripts/linux_faults.py'
+      - 'scripts/reliability.py'
+      - 'crates/mgl-http/src/http_dl/driver/task.rs'
+      - 'crates/mgl-engine/src/worker.rs'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: linux-faults-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  isolated:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --locked -p mgl-cli
+      - run: python3 scripts/linux_faults.py target/debug/maglev

@@ -1,0 +1,22 @@
+{
+  "name": "@kaos599/maglev",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Maglev is a Rust terminal download manager for resumable HTTP and HTTPS downloads, BitTorrent, magnet links, torrent search and a scriptable JSON CLI.",
+  "keywords": [
+    "maglev", "ratatui", "download-manager", "terminal", "cli", "tui", "rust",
+    "http", "https", "resumable-downloads", "bittorrent", "torrent-client",
+    "torrent-search", "magnet-links", "torznab", "jackett", "prowlarr",
+    "json-cli", "media-detection"
+  ],
+  "license": "GPL-3.0-only",
+  "homepage": "https://github.com/Kaos599/mgl-engine",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Kaos599/mgl-engine.git",
+    "directory": "npm"
+  },
+  "bugs": {
+    "url": "https://github.com/Kaos599/mgl-engine/issues"
+  }
+}
