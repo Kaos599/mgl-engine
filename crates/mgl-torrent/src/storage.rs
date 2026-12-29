@@ -1,0 +1,204 @@
+//! Validate all members before opening any for writing. Only a directory with
+//! matching saved metadata may be resumed. The caller owns the directory and
+//! must exclude other writers, including from outside the engine.
+use anyhow::{Context, Result, bail, ensure};
+use bytes::Bytes;
+use librqbit::{ByteBuf, ValidatedTorrentMetaV1Info, torrent_from_bytes};
+use sha1w::ISha1;
+use sha2::{Digest, Sha256};
+use std::{
+    collections::HashSet,
+    fs::{self, File},
+    io::{Read, Seek, SeekFrom, Write},
+    path::{Component, Path},
+};
+
+pub const CACHE: &str = ".mgl.resume";
+const VERSION: &[u8] = b"MGLT1";
+const HEADER: usize = VERSION.len() + 32;
+
+fn checksum(source: &str, bytes: &[u8]) -> [u8; 32] {
+    let mut hash = Sha256::new();
+    hash.update(VERSION);
+    hash.update((source.len() as u64).to_be_bytes());
+    hash.update(source.as_bytes());
+    hash.update(bytes);
+    hash.finalize().into()
+}
+
+/// Bind resume metadata to the complete original request. This prevents
+/// accidentally reusing trackers from a different magnet for the same hash.
+pub async fn load(path: &Path, source: &str) -> Result<Bytes> {
+    let record = super::read_bounded(path, super::web::MAX_EXACT_SOURCE_BYTES + HEADER).await?;
+    ensure!(
+        record.len() > HEADER && record.starts_with(VERSION),
+        "invalid torrent resume record"
+    );
+    let bytes = record.slice(HEADER..);
+    ensure!(
+        checksum(source, &bytes) == record[VERSION.len()..HEADER],
+        "resume record damaged or source changed"
+    );
+    Ok(bytes)
+}
+
+const LOCK: &str = ".mgl.lock";
+
+pub fn lock(root: &Path) -> Result<File> {
+    fs::create_dir_all(root)?;
+    ensure!(
+        fs::symlink_metadata(root)?.is_dir(),
+        "expected a dedicated torrent directory"
+    );
+    let path = root.join(LOCK);
+    match fs::symlink_metadata(&path) {
+        Ok(m) => ensure!(m.is_file(), "invalid torrent lock"),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+        Err(e) => return Err(e.into()),
+    }
+    let file = File::options()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(path)?;
+    file.try_lock().context("torrent directory busy")?;
+    Ok(file)
+}
+
+pub fn save(root: &Path, source: &str, bytes: &[u8]) -> Result<()> {
+    let mut tmp = tempfile::NamedTempFile::new_in(root)?;
+    tmp.write_all(VERSION)?;
+    tmp.write_all(&checksum(source, bytes))?;
+    tmp.write_all(bytes)?;
+    tmp.as_file().sync_all()?;
+    tmp.persist_noclobber(root.join(CACHE))?;
+    #[cfg(unix)]
+    File::open(root)?.sync_all()?;
+    Ok(())
+}
+
+pub fn inspect<'a>(
+    root: &Path,
+    bytes: &'a [u8],
+    only: Option<&[usize]>,
+    resume: bool,
+) -> Result<ValidatedTorrentMetaV1Info<ByteBuf<'a>>> {
+    let meta = torrent_from_bytes(bytes)?;
+    let info = meta.info.data.validate()?;
+    ensure!(
+        info.info().pieces.as_ref().len() as u64 == u64::from(info.lengths().total_pieces()) * 20,
+        "wrong number of piece hashes"
+    );
+    if let Some(ids) = only {
+        let count = info.iter_file_details().count();
+        ensure!(
+            !ids.is_empty() && ids.iter().all(|id| *id < count),
+            "invalid torrent file selection"
+        );
+    }
+    let mut seen = HashSet::new();
+    for file in info.iter_file_details().filter(|f| !f.attrs().padding) {
+        let relative = file.filename.to_pathbuf();
+        ensure!(
+            seen.insert(relative.to_string_lossy().to_lowercase()),
+            "ambiguous torrent filenames"
+        );
+        let mut path = root.to_owned();
+        for c in relative.components() {
+            let Component::Normal(name) = c else {
+                bail!("invalid torrent path")
+            };
+            let s = name.to_string_lossy();
+            ensure!(
+                !s.to_ascii_lowercase().starts_with(".mgl.")
+                    && !s.contains([':', '\0'])
+                    && !s.ends_with([' ', '.']),
+                "reserved torrent path"
+            );
+            path.push(name);
+            match fs::symlink_metadata(&path) {
+                Ok(m) => {
+                    ensure!(m.is_file() || m.is_dir(), "unsafe torrent member");
+                    #[cfg(unix)]
+                    if m.is_file() {
+                        use std::os::unix::fs::MetadataExt;
+                        ensure!(m.nlink() == 1, "linked torrent member");
+                    }
+                }
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => (),
+                Err(e) => return Err(e.into()),
+            }
+        }
+        ensure!(path != root, "empty torrent path");
+        if path.try_exists()? {
+            let m = fs::metadata(path)?;
+            ensure!(
+                resume && m.is_file() && m.len() <= file.len,
+                "refusing to overwrite an existing file"
+            );
+        }
+    }
+    Ok(info)
+}
+
+/// Recompute selected hashes without allowing the storage backend to resize
+/// missing/truncated members. A boundary piece can span unselected neighbors.
+pub fn verify(root: &Path, bytes: &[u8], only: Option<&[usize]>) -> Result<()> {
+    let info = inspect(root, bytes, only, true)?;
+    let selected = only.map(|ids| ids.iter().copied().collect::<HashSet<_>>());
+    let files: Vec<_> = info.iter_file_details_ext().collect();
+    let mut needed = vec![false; info.lengths().total_pieces() as usize];
+    for (i, f) in files.iter().enumerate() {
+        if selected.as_ref().is_none_or(|ids| ids.contains(&i)) && !f.details.attrs().padding {
+            ensure!(
+                fs::metadata(root.join(f.details.filename.to_pathbuf()))?.len() == f.details.len,
+                "incomplete torrent member"
+            );
+            for p in f.pieces.clone() {
+                needed[p as usize] = true;
+            }
+        }
+    }
+    let mut buffer = vec![0u8; 65536];
+    let mut idx = 0;
+    for p in info
+        .lengths()
+        .iter_piece_infos()
+        .filter(|p| needed[p.piece_index.get_usize()])
+    {
+        let mut offset = info.lengths().piece_offset(p.piece_index);
+        let end = offset + u64::from(p.len);
+        let mut h = sha1w::Sha1::new();
+        while offset < end {
+            while files[idx].offset + files[idx].details.len <= offset {
+                idx += 1;
+            }
+            let f = &files[idx];
+            let next = end.min(f.offset + f.details.len);
+            let mut input = if f.details.attrs().padding {
+                None
+            } else {
+                let mut file = File::open(root.join(f.details.filename.to_pathbuf()))?;
+                file.seek(SeekFrom::Start(offset - f.offset))?;
+                Some(file)
+            };
+            while offset < next {
+                let n = (next - offset).min(buffer.len() as u64) as usize;
+                if let Some(input) = input.as_mut() {
+                    input.read_exact(&mut buffer[..n])?;
+                } else {
+                    buffer[..n].fill(0);
+                }
+                h.update(&buffer[..n]);
+                offset += n as u64;
+            }
+        }
+        ensure!(
+            info.info().compare_hash(p.piece_index.get(), h.finish()) == Some(true),
+            "piece {} failed verification",
+            p.piece_index
+        );
+    }
+    Ok(())
+}

@@ -1,0 +1,432 @@
+//! One-shot adapter. Each job gets its own store so a second process can
+//! resume exactly that job, without restoring or starting unrelated rows.
+use super::*;
+use sha2::{Digest, Sha256};
+use std::fmt;
+use tokio_util::sync::CancellationToken;
+
+/// Inputs for a resumable direct HTTP(S) transfer. Serialize only to private
+/// storage, as the URL, proxy and headers may all contain credentials.
+#[derive(Clone, Serialize, Deserialize, Default)]
+#[serde(default)]
+pub struct Request {
+    pub url: String,
+    /// The exact destination. A different existing file is never overwritten.
+    pub output: PathBuf,
+    /// An optional private metadata directory for this job.
+    pub state_dir: Option<PathBuf>,
+    /// Maximum connections, 1..=32. Zero selects the single connection default.
+    pub segments: u32,
+    /// Sent to the original origin only. Framing and range fields are reserved.
+    pub headers: BTreeMap<String, String>,
+    pub proxy: Option<String>,
+    /// Bytes per second, zero for unlimited.
+    pub limit_bps: u64,
+    /// Expected lowercase or uppercase hexadecimal SHA-256 before publication.
+    pub sha256: Option<String>,
+}
+
+impl fmt::Debug for Request {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Request")
+            .field("output", &self.output)
+            .field("segments", &self.segments)
+            .field("limit_bps", &self.limit_bps)
+            .finish_non_exhaustive()
+    }
+}
+
+/// Byte counters sampled from the live Maglev transfer.
+#[derive(Debug, Copy, Clone, PartialEq, Eq, Serialize)]
+pub struct Progress {
+    pub downloaded: u64,
+    pub total: Option<u64>,
+}
+
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum Error {
+    #[error("HTTP download stopped")]
+    Cancelled,
+    #[error("Invalid HTTP request or conflicting headers")]
+    Invalid,
+    #[error("Output file already exists")]
+    Exists,
+    #[error("Download state is invalid or does not match this request")]
+    InvalidState,
+    #[error("Download already has a writer")]
+    Busy,
+    #[error("Download SHA-256 does not match")]
+    Checksum,
+    #[error("HTTP download failed ({code}, status {status:?})")]
+    Transfer { code: String, status: Option<u16> },
+    #[error("Storage failure: {0}")]
+    Storage(#[from] io::Error),
+}
+
+impl From<EngineError> for Error {
+    fn from(e: EngineError) -> Self {
+        Self::Transfer {
+            code: e.code.as_str().to_owned(),
+            status: e.http_status,
+        }
+    }
+}
+
+const NAME: &str = "payload.bin";
+const RECEIPT: &str = "published.json";
+struct Job {
+    dir: PathBuf,
+    store: PathBuf,
+    output: PathBuf,
+    _lock: File,
+}
+
+fn private_directory(path: &Path) -> Result<(), Error> {
+    let mut b = std::fs::DirBuilder::new();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        b.mode(0o700);
+    }
+    b.recursive(true).create(path)?;
+    let m = path.symlink_metadata()?;
+    if !m.is_dir() {
+        return Err(Error::InvalidState);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        // SAFETY: geteuid reads the current process effective user ID.
+        if m.uid() != unsafe { libc::geteuid() } || m.mode() & 0o077 != 0 {
+            return Err(Error::InvalidState);
+        }
+    }
+    Ok(())
+}
+
+impl Job {
+    fn open(r: &Request, create: bool) -> Result<Option<Self>, Error> {
+        let file_name = r.output.file_name().ok_or(Error::Invalid)?;
+        let base = std::path::absolute(&r.output)?;
+        let parent = base.parent().ok_or(Error::Invalid)?;
+        if create {
+            std::fs::create_dir_all(parent)?;
+        }
+        if !parent.try_exists()? {
+            return Ok(None);
+        }
+        let output = parent.canonicalize()?.join(file_name);
+        let mut digest = Sha256::new();
+        digest.update(output.as_os_str().as_encoded_bytes());
+        digest.update([0]);
+        digest.update(r.url.as_bytes());
+        let key = format!(".mgl-http-{:x}", digest.finalize());
+        let dir = output.with_file_name(&key);
+        if !create && !dir.try_exists()? {
+            return Ok(None);
+        }
+        private_directory(&dir)?;
+        let store = if let Some(path) = &r.state_dir {
+            let store = std::path::absolute(path)?.join(&key);
+            private_directory(&store)?;
+            store.canonicalize()?
+        } else {
+            dir.clone()
+        };
+        if dir.to_str().is_none() {
+            return Err(Error::Invalid);
+        }
+        let mut options = OpenOptions::new();
+        options.create(true).truncate(false).read(true).write(true);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::OpenOptionsExt;
+            options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+        }
+        let lock = options.open(dir.join("owner"))?;
+        lock.try_lock().map_err(|e| match e {
+            std::fs::TryLockError::WouldBlock => Error::Busy,
+            std::fs::TryLockError::Error(e) => Error::Storage(e),
+        })?;
+        Ok(Some(Self {
+            dir,
+            store,
+            output,
+            _lock: lock,
+        }))
+    }
+
+    fn validate(&self) -> Result<(), Error> {
+        let path = self.store.join(STORE_FILE);
+        if !path.try_exists()? {
+            return Ok(());
+        }
+        let bytes = std::fs::read(path)?;
+        let parsed = parse_store(&bytes);
+        if parsed.unreadable || parsed.skipped != 0 || parsed.records.len() != 1 {
+            return Err(Error::InvalidState);
+        }
+        let rec = &parsed.records[0];
+        if Path::new(&rec.folder) != self.dir
+            || (!rec.name.is_empty() && rec.name != NAME)
+            || rec.requested_name.as_deref() != Some(NAME)
+            || rec.stream.is_some()
+            || !rec
+                .id
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'_')
+        {
+            return Err(Error::InvalidState);
+        }
+        Ok(())
+    }
+
+    fn cleanup(self) -> Result<(), Error> {
+        for p in [
+            self.store.join(STORE_FILE),
+            self.store.join(RECEIPT),
+            self.dir.join(NAME),
+            part_path(&self.dir, NAME),
+            sidecar_path(&self.dir, NAME),
+        ] {
+            match std::fs::remove_file(p) {
+                Ok(()) => {}
+                Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+                Err(e) => return Err(e.into()),
+            }
+        }
+        // Retire only our own files. Unknown or externally added entries stay.
+        std::fs::remove_file(self.dir.join("owner"))?;
+        if self.store != self.dir {
+            let _ = std::fs::remove_dir(&self.store);
+        }
+        let _ = std::fs::remove_dir(&self.dir);
+        Ok(())
+    }
+}
+
+/// Forget a stopped transfer's private data. Never deletes the published file.
+pub fn discard(request: &Request) -> Result<(), Error> {
+    if let Some(job) = Job::open(request, false)? {
+        job.cleanup()?
+    }
+    Ok(())
+}
+
+struct Running(Arc<Downloads>);
+impl Drop for Running {
+    fn drop(&mut self) {
+        self.0.shutdown();
+    }
+}
+
+fn scoped_headers(request: &Request) -> Result<HeaderMap, Error> {
+    let mut h = HeaderMap::new();
+    for (name, value) in &request.headers {
+        let k = reqwest::header::HeaderName::try_from(name).map_err(|_| Error::Invalid)?;
+        if matches!(
+            k.as_str(),
+            "accept-encoding"
+                | "content-length"
+                | "transfer-encoding"
+                | "host"
+                | "range"
+                | "if-range"
+                | "connection"
+                | "proxy-authorization"
+                | "upgrade"
+        ) || h.contains_key(&k)
+        {
+            return Err(Error::Invalid);
+        }
+        let mut v = HeaderValue::from_str(value).map_err(|_| Error::Invalid)?;
+        v.set_sensitive(true);
+        h.insert(k, v);
+    }
+    Ok(h)
+}
+
+#[derive(Serialize, Deserialize, PartialEq)]
+struct Receipt {
+    id: publication::Identity,
+    len: u64,
+}
+
+async fn checked(
+    path: &Path,
+    sha: Option<&str>,
+    stop: &CancellationToken,
+) -> Result<Receipt, Error> {
+    use tokio::io::AsyncReadExt;
+    let f = publication::read_regular(path)?;
+    let id = publication::identity(&f)?;
+    let len = f.metadata()?.len();
+    if let Some(expected) = sha {
+        let mut f = tokio::fs::File::from_std(f);
+        let mut hash = Sha256::new();
+        let mut buf = vec![0; 256 * 1024];
+        loop {
+            if stop.is_cancelled() {
+                return Err(Error::Cancelled);
+            }
+            let n = f.read(&mut buf).await?;
+            if n == 0 {
+                break;
+            }
+            hash.update(&buf[..n]);
+        }
+        if !expected.eq_ignore_ascii_case(&format!("{:x}", hash.finalize())) {
+            return Err(Error::Checksum);
+        }
+    }
+    Ok(Receipt { id, len })
+}
+
+/// Stop with the token to checkpoint. Call again with the same input to resume.
+pub async fn download(
+    request: Request,
+    stop: CancellationToken,
+    progress: impl Fn(Progress) + Send + Sync + 'static,
+) -> Result<(), Error> {
+    download_with_session(request, stop, progress, Arc::new(Session::default())).await
+}
+
+/// Like [download], with the aggregate budget shared by all jobs of a session.
+pub async fn download_with_session(
+    request: Request,
+    stop: CancellationToken,
+    progress: impl Fn(Progress) + Send + Sync + 'static,
+    session: Arc<Session>,
+) -> Result<(), Error> {
+    if stop.is_cancelled() {
+        return Err(Error::Cancelled);
+    }
+    let (url, auth) = parse_http_url(&request.url)?;
+    let headers = scoped_headers(&request)?;
+    if request.segments > 32
+        || request
+            .sha256
+            .as_ref()
+            .is_some_and(|s| s.len() != 64 || !s.bytes().all(|b| b.is_ascii_hexdigit()))
+    {
+        return Err(Error::Invalid);
+    }
+    let job = Job::open(&request, true)?.ok_or(Error::InvalidState)?;
+    let receipt = job.store.join(RECEIPT);
+    if job.output.try_exists()? {
+        let saved = std::fs::read(&receipt)
+            .ok()
+            .and_then(|b| serde_json::from_slice::<Receipt>(&b).ok())
+            .ok_or(Error::Exists)?;
+        let found = checked(&job.output, request.sha256.as_deref(), &stop).await?;
+        if saved != found {
+            return Err(Error::Exists);
+        }
+        progress(Progress {
+            downloaded: found.len,
+            total: Some(found.len),
+        });
+        return Ok(());
+    }
+    job.validate()?;
+    let running = Running(Downloads::build(
+        Handle::current(),
+        Some(session),
+        &job.store,
+        &job.dir,
+        request.proxy.clone(),
+        Vec::new(),
+    ));
+    let d = &running.0;
+    let _ = d.scoped_headers.set(Arc::new((url.clone(), headers)));
+    let previous = d.inner.lock().records.keys().next().cloned();
+    let id = if let Some(id) = previous {
+        let state = d
+            .update(&id, |r, l| {
+                r.url = url.to_string();
+                r.link_cut = false;
+                l.auth = auth;
+                r.down_limit_bps = request.limit_bps;
+                if r.state == State::NeedsLink {
+                    r.state = State::Queued;
+                    r.error = None;
+                }
+                r.state
+            })
+            .ok_or(Error::InvalidState)?;
+        match state {
+            State::Error(_) => {
+                d.retry(&id)?;
+            }
+            State::Paused(_) => {
+                d.resume(&id)?;
+            }
+            State::Queued => d.pump(),
+            State::Finished => {}
+            _ => return Err(Error::InvalidState),
+        }
+        id
+    } else {
+        let options = json!({"name":NAME,"segments":request.segments.max(1),"down_limit_bps":request.limit_bps});
+        let added = d.add(&request.url, &options.to_string())?;
+        if added.transfer_instance.is_none() {
+            return Err(Error::InvalidState);
+        }
+        added.id
+    };
+    let mut interval = tokio::time::interval(Duration::from_millis(100));
+    interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+    let len = loop {
+        tokio::select! {
+            biased;
+            _=stop.cancelled()=>return Err(Error::Cancelled),
+            _=interval.tick()=>{}
+        }
+        let (state, error, p, name) = d
+            .update(&id, |r, _| {
+                (
+                    r.state,
+                    r.error.clone(),
+                    Progress {
+                        downloaded: r.held,
+                        total: r.size,
+                    },
+                    r.name.clone(),
+                )
+            })
+            .ok_or(Error::InvalidState)?;
+        progress(p);
+        match state {
+            State::Resolving | State::Downloading | State::Verifying | State::Queued => continue,
+            State::Finished if name == NAME => break p.total.unwrap_or(p.downloaded),
+            _ => {
+                return Err(Error::Transfer {
+                    code: error
+                        .as_ref()
+                        .map_or_else(|| state_name(state).to_owned(), |e| e.code.clone()),
+                    status: error.and_then(|e| e.http_status),
+                })
+            }
+        }
+    };
+    drop(running);
+    let from = job.dir.join(NAME);
+    let found = checked(&from, request.sha256.as_deref(), &stop).await?;
+    if found.len != len {
+        return Err(Error::InvalidState);
+    }
+    if stop.is_cancelled() {
+        return Err(Error::Cancelled);
+    }
+    // A kill between this rename and the caller's queue commit is recoverable.
+    crate::meta::write_atomic(
+        &receipt,
+        &serde_json::to_vec(&found).map_err(|_| Error::InvalidState)?,
+    )?;
+    crate::moves::rename_no_replace(&from, &job.output)?;
+    if request.state_dir.is_none() {
+        job.cleanup()?;
+    }
+    Ok(())
+}

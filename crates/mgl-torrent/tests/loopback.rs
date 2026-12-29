@@ -1,0 +1,215 @@
+//! A real local seeder. No public tracker, DHT, web seed or LAN discovery.
+use anyhow::Result;
+use mgl_torrent::{
+    CancellationToken, Options, download,
+    librqbit::{CreateTorrentOptions, ListenerOptions, Session, SessionOptions},
+    verify,
+};
+use std::{
+    fs,
+    net::SocketAddr,
+    sync::{
+        Arc,
+        atomic::{AtomicU64, Ordering},
+    },
+    time::Duration,
+};
+use tokio::time::timeout;
+
+fn local() -> SocketAddr {
+    SocketAddr::from(([127, 0, 0, 1], 0))
+}
+fn offline() -> Options {
+    Options {
+        disable_dht: true,
+        disable_trackers: true,
+        disable_web_seeds: true,
+        listen: Some(local()),
+        ..Default::default()
+    }
+}
+
+struct Seed {
+    dir: tempfile::TempDir,
+    session: Arc<Session>,
+    torrent: String,
+    magnet: String,
+    data: Vec<u8>,
+}
+
+impl Seed {
+    async fn new() -> Result<Self> {
+        let dir = tempfile::tempdir()?;
+        let input = dir.path().join("payload.bin");
+        let data: Vec<_> = (0..393_311).map(|x| (x % 251) as u8).collect();
+        fs::write(&input, &data)?;
+        let session = Session::new_with_opts(
+            dir.path().to_owned(),
+            SessionOptions {
+                dht: None,
+                disable_trackers: true,
+                disable_local_service_discovery: true,
+                disable_web_seeds: true,
+                ipv4_only: true,
+                listen: Some(ListenerOptions {
+                    listen_addr: local(),
+                    ipv4_only: true,
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+        )
+        .await?;
+        let (created, torrent) = session
+            .create_and_serve_torrent(
+                &input,
+                CreateTorrentOptions {
+                    piece_length: Some(32 * 1024),
+                    ..Default::default()
+                },
+            )
+            .await?;
+        torrent.wait_until_initialized().await?;
+        assert!(torrent.stats().finished);
+        let path = dir.path().join("payload.torrent");
+        fs::write(&path, created.as_bytes()?)?;
+        Ok(Self {
+            dir,
+            session,
+            torrent: path.to_string_lossy().to_string(),
+            magnet: created.as_magnet().to_string(),
+            data,
+        })
+    }
+    fn settings(&self) -> Options {
+        Options {
+            initial_peers: vec![self.session.listen_addr().unwrap()],
+            sequential: true,
+            only_files: Some(vec![0]),
+            priority: vec![0],
+            ..offline()
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn magnet_metadata_and_transfer_then_repair_bad_piece() -> Result<()> {
+    let seed = Seed::new().await?;
+    let dest = seed.dir.path().join("receiver");
+    let opts = seed.settings();
+    let total = AtomicU64::new(0);
+    timeout(
+        Duration::from_secs(30),
+        download(
+            &seed.magnet,
+            &dest,
+            &opts,
+            |p| total.store(p.downloaded, Ordering::Relaxed),
+            CancellationToken::new(),
+        ),
+    )
+    .await??;
+    assert_eq!(total.load(Ordering::Relaxed), seed.data.len() as u64);
+    let file = dest.join("payload.bin");
+    assert_eq!(fs::read(&file)?, seed.data);
+    verify(&seed.magnet, &dest, &opts).await?;
+    let mut broken = seed.data.clone();
+    broken[99] ^= 1;
+    fs::write(&file, &broken)?;
+    assert!(verify(&seed.magnet, &dest, &opts).await.is_err());
+    assert_eq!(fs::read(&file)?, broken);
+    timeout(
+        Duration::from_secs(30),
+        download(&seed.magnet, &dest, &opts, |_| {}, CancellationToken::new()),
+    )
+    .await??;
+    assert_eq!(fs::read(&file)?, seed.data);
+    seed.session.stop().await;
+    // No live peer left. Metadata and payload are both reused.
+    timeout(
+        Duration::from_secs(8),
+        download(
+            &seed.magnet,
+            &dest,
+            &offline(),
+            |_| {},
+            CancellationToken::new(),
+        ),
+    )
+    .await??;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn torrent_file_interrupted_and_resumed() -> Result<()> {
+    let seed = Seed::new().await?;
+    let dest = seed.dir.path().join("receiver");
+    let opts = Options {
+        download_bps: 65536,
+        ..seed.settings()
+    };
+    let cancel = CancellationToken::new();
+    let done = AtomicU64::new(0);
+    let result = timeout(
+        Duration::from_secs(20),
+        download(
+            &seed.torrent,
+            &dest,
+            &opts,
+            |p| {
+                if p.downloaded > 0 {
+                    done.store(p.downloaded, Ordering::Relaxed);
+                    cancel.cancel();
+                }
+            },
+            cancel.clone(),
+        ),
+    )
+    .await?;
+    assert!(result.is_err());
+    assert!((1..seed.data.len() as u64).contains(&done.load(Ordering::Relaxed)));
+    assert!(verify(&seed.torrent, &dest, &opts).await.is_err());
+    timeout(
+        Duration::from_secs(25),
+        download(
+            &seed.torrent,
+            &dest,
+            &seed.settings(),
+            |_| {},
+            CancellationToken::new(),
+        ),
+    )
+    .await??;
+    verify(&seed.torrent, &dest, &opts).await?;
+    assert_eq!(fs::read(dest.join("payload.bin"))?, seed.data);
+    seed.session.stop().await;
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn refuses_unowned_files_and_invalid_cache() -> Result<()> {
+    let seed = Seed::new().await?;
+    let dest = seed.dir.path().join("receiver");
+    fs::create_dir(&dest)?;
+    let payload = dest.join("payload.bin");
+    fs::write(&payload, b"protected")?;
+    for corrupted in [false, true] {
+        if corrupted {
+            fs::write(dest.join(".mgl.resume"), b"invalid")?;
+        }
+        assert!(
+            download(
+                &seed.torrent,
+                &dest,
+                &offline(),
+                |_| {},
+                CancellationToken::new()
+            )
+            .await
+            .is_err()
+        );
+        assert_eq!(fs::read(&payload)?, b"protected");
+    }
+    seed.session.stop().await;
+    Ok(())
+}

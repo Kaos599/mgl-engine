@@ -1,0 +1,492 @@
+//! Durable, single-owner transfers. Open the same private state directory in each
+//! client. Enqueue from any client, then drive [Engine::run] from one Tokio runtime.
+//! Control operations commit intent before returning. Wait for [Job::active] to
+//! become false before moving files. A lagged subscriber can reload [Engine::list].
+#[cfg(feature = "http")]
+pub use mgl_http as http;
+#[cfg(any(feature = "media", feature = "subtitles"))]
+pub use mgl_media as media;
+pub use mgl_policy as policy;
+#[cfg(feature = "torrent")]
+pub use mgl_torrent as torrent;
+use parking_lot::Mutex;
+use rusqlite::{Connection, OptionalExtension, params};
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
+use std::{
+    fs::{self, File},
+    path::{Path, PathBuf},
+    sync::Arc,
+    time::Duration,
+};
+use tokio::sync::broadcast;
+pub use tokio_util::sync::CancellationToken;
+mod worker;
+
+#[cfg(not(any(feature = "http", feature = "torrent")))]
+compile_error!("Select http, torrent or both");
+
+pub type Id = i64;
+pub type Result<T> = std::result::Result<T, Error>;
+
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum Error {
+    #[error("another worker owns the queue")]
+    Busy,
+    #[error("unknown job")]
+    Missing,
+    #[error("operation is invalid for this state")]
+    InvalidState,
+    #[error("destination is already reserved")]
+    Conflict,
+    #[error("invalid configuration or path")]
+    InvalidInput,
+    #[error("verification failed")]
+    Integrity,
+    #[error("unsupported queue schema or protocol")]
+    Unsupported,
+    #[error("storage error: {0}")]
+    Io(#[from] std::io::Error),
+    #[error("queue database error: {0}")]
+    Database(#[from] rusqlite::Error),
+    #[error("invalid queue record")]
+    Record(#[from] serde_json::Error),
+    #[error("transfer task stopped unexpectedly")]
+    Worker,
+    #[error("HTTP transfer failed")]
+    Http,
+    #[error("BitTorrent transfer failed")]
+    Torrent,
+    #[error("inconsistent queue record")]
+    Corrupt,
+}
+impl Error {
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::Busy => "busy",
+            Self::Missing => "missing",
+            Self::InvalidState => "invalid_state",
+            Self::Conflict => "conflict",
+            Self::InvalidInput => "invalid_input",
+            Self::Integrity => "integrity",
+            Self::Unsupported => "unsupported",
+            Self::Io(_) => "io",
+            Self::Database(_) => "database",
+            Self::Record(_) => "record",
+            Self::Worker => "worker",
+            Self::Http => "http",
+            Self::Torrent => "torrent",
+            Self::Corrupt => "corrupt",
+        }
+    }
+}
+
+/// Stored privately. URLs, headers and proxies can contain secrets.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(tag = "protocol", rename_all = "snake_case")]
+pub enum Request {
+    #[cfg(feature = "http")]
+    Http(http::Request),
+    #[cfg(feature = "torrent")]
+    Torrent {
+        source: String,
+        output: PathBuf,
+        options: torrent::Options,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
+pub struct Schedule {
+    /// Higher priorities run first. FIFO breaks ties.
+    pub priority: i32,
+    /// Earliest start as Unix seconds. Zero means immediately.
+    pub not_before: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Config {
+    pub parallelism: u16,
+    /// Shared limit, in bytes per second. Zero means unlimited.
+    pub download_bps: u32,
+    pub upload_bps: u32,
+    /// A host policy hold. Restoring connectivity never resumes user-paused jobs.
+    pub offline: bool,
+}
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            parallelism: 2,
+            download_bps: 0,
+            upload_bps: 0,
+            offline: false,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum State {
+    Queued,
+    Running,
+    Paused,
+    Cancelled,
+    Complete,
+    Failed,
+}
+
+/// Public view. Does not include the source or request headers.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Job {
+    pub id: Id,
+    pub protocol: String,
+    pub output: PathBuf,
+    pub state: State,
+    /// True while the worker still owns this job, including draining a pause.
+    pub active: bool,
+    pub priority: i32,
+    pub not_before: u64,
+    pub downloaded: u64,
+    pub total: Option<u64>,
+    pub uploaded: u64,
+    pub error: Option<String>,
+}
+#[derive(Debug, Serialize)]
+pub struct Stats {
+    pub jobs: usize,
+    pub active: usize,
+    pub complete: usize,
+    pub failed: usize,
+    pub downloaded: u64,
+    pub uploaded: u64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+#[serde(tag = "event", content = "data", rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum Event {
+    Changed(Job),
+    Removed(Id),
+    Configured(Config),
+}
+
+#[derive(Clone)]
+pub struct Engine {
+    db: Arc<Mutex<Connection>>,
+    dir: Arc<PathBuf>,
+    events: broadcast::Sender<Event>,
+}
+
+const COLUMNS: &str =
+    "id,protocol,output,state,active,priority,not_before,downloaded,total,uploaded,error";
+fn job(row: &rusqlite::Row<'_>) -> rusqlite::Result<Job> {
+    let state = match row.get::<_, String>(3)?.as_str() {
+        "queued" => State::Queued,
+        "running" => State::Running,
+        "paused" => State::Paused,
+        "cancelled" => State::Cancelled,
+        "complete" => State::Complete,
+        "failed" => State::Failed,
+        _ => return Err(rusqlite::Error::InvalidQuery),
+    };
+    Ok(Job {
+        id: row.get(0)?,
+        protocol: row.get(1)?,
+        output: PathBuf::from(row.get::<_, String>(2)?),
+        state,
+        active: row.get(4)?,
+        priority: row.get(5)?,
+        not_before: row.get(6)?,
+        downloaded: row.get(7)?,
+        total: row.get(8)?,
+        uploaded: row.get(9)?,
+        error: row.get(10)?,
+    })
+}
+fn private_dir(path: &Path) -> Result<PathBuf> {
+    let mut builder = fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::DirBuilderExt;
+        builder.mode(0o700);
+    }
+    builder.create(path)?;
+    if !fs::symlink_metadata(path)?.is_dir() {
+        return Err(Error::InvalidInput);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let meta = fs::metadata(path)?;
+        // SAFETY: geteuid takes no arguments and has no failure case.
+        if meta.mode() & 0o077 != 0 || meta.uid() != unsafe { libc::geteuid() } {
+            return Err(Error::InvalidInput);
+        }
+    }
+    Ok(path.canonicalize()?)
+}
+impl Engine {
+    /// Use a dedicated local directory, private to the user (Unix mode 0700).
+    /// SQLite transactions and an OS lock coordinate independent client processes.
+    pub fn open(dir: impl AsRef<Path>) -> Result<Self> {
+        let dir = private_dir(dir.as_ref())?;
+        if ["queue.sqlite3", "worker.lock"]
+            .iter()
+            .any(|name| dir.join(name).is_symlink())
+        {
+            return Err(Error::InvalidInput);
+        }
+        let mut db = Connection::open(dir.join("queue.sqlite3"))?;
+        db.busy_timeout(Duration::from_secs(5))?;
+        db.execute_batch("PRAGMA synchronous=FULL; PRAGMA secure_delete=ON;")?;
+        let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        match tx.query_row("PRAGMA user_version",[],|r|r.get::<_,u32>(0))? {
+            0=>tx.execute_batch("CREATE TABLE settings (id INTEGER PRIMARY KEY, value TEXT NOT NULL);
+                INSERT INTO settings VALUES(1,'{}');
+                CREATE TABLE jobs(
+                id INTEGER PRIMARY KEY AUTOINCREMENT, protocol TEXT NOT NULL,
+                output TEXT NOT NULL UNIQUE, request TEXT NOT NULL, checksum BLOB NOT NULL,
+                state TEXT NOT NULL DEFAULT 'queued', active INTEGER NOT NULL DEFAULT 0,
+                priority INTEGER NOT NULL, not_before INTEGER NOT NULL,
+                downloaded INTEGER NOT NULL DEFAULT 0,total INTEGER,uploaded INTEGER NOT NULL DEFAULT 0,
+                error TEXT, digest TEXT);
+                CREATE INDEX ready ON jobs(state, active, priority DESC, id);
+                PRAGMA user_version=1;")?,
+            1=>{},
+            _=>return Err(Error::Unsupported)
+        }
+        tx.commit()?;
+        Ok(Self {
+            db: Arc::new(Mutex::new(db)),
+            dir: Arc::new(dir),
+            events: broadcast::channel(256).0,
+        })
+    }
+
+    fn ownership(&self) -> Result<File> {
+        let file = File::options()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(self.dir.join("worker.lock"))?;
+        file.try_lock().map_err(|e| match e {
+            std::fs::TryLockError::WouldBlock => Error::Busy,
+            std::fs::TryLockError::Error(e) => Error::Io(e),
+        })?;
+        Ok(file)
+    }
+    /// Events are process-local to clones of this handle. Use status for other processes.
+    pub fn subscribe(&self) -> broadcast::Receiver<Event> {
+        self.events.subscribe()
+    }
+    fn emit(&self, id: Id) {
+        if self.events.receiver_count() > 0
+            && let Ok(snapshot) = self.status(id)
+        {
+            let _ = self.events.send(Event::Changed(snapshot));
+        }
+    }
+    pub fn config(&self) -> Result<Config> {
+        let data: String =
+            self.db
+                .lock()
+                .query_row("SELECT value FROM settings WHERE id=1", [], |r| r.get(0))?;
+        let config: Config = serde_json::from_str(&data)?;
+        Self::validate(config)?;
+        Ok(config)
+    }
+    fn validate(config: Config) -> Result<()> {
+        if !(1..=64).contains(&config.parallelism) {
+            return Err(Error::InvalidInput);
+        }
+        Ok(())
+    }
+    pub fn configure(&self, config: Config) -> Result<()> {
+        Self::validate(config)?;
+        self.db.lock().execute(
+            "UPDATE settings SET value=?1 WHERE id=1",
+            [serde_json::to_string(&config)?],
+        )?;
+        let _ = self.events.send(Event::Configured(config));
+        Ok(())
+    }
+
+    /// Reserve the final file (HTTP) or a dedicated directory (torrent).
+    pub fn enqueue(&self, mut request: Request, schedule: Schedule) -> Result<Id> {
+        let (protocol, path) = match &mut request {
+            #[cfg(feature = "http")]
+            Request::Http(r) => ("http", &mut r.output),
+            #[cfg(feature = "torrent")]
+            Request::Torrent { source, output, .. } => {
+                let lower = source.to_ascii_lowercase();
+                if !lower.starts_with("magnet:")
+                    && !lower.starts_with("https://")
+                    && !(source.len() == 40 && source.bytes().all(|c| c.is_ascii_hexdigit()))
+                {
+                    *source = Path::new(source)
+                        .canonicalize()?
+                        .to_str()
+                        .ok_or(Error::InvalidInput)?
+                        .to_owned();
+                }
+                ("torrent", output)
+            }
+        };
+        let name = path.file_name().ok_or(Error::InvalidInput)?.to_owned();
+        let parent = std::path::absolute(&*path)?;
+        let parent = parent.parent().ok_or(Error::InvalidInput)?;
+        fs::create_dir_all(parent)?;
+        *path = parent.canonicalize()?.join(name);
+        if path.starts_with(&*self.dir) || self.dir.starts_with(&*path) || path.is_symlink() {
+            return Err(Error::InvalidInput);
+        }
+        let output = path.to_str().ok_or(Error::InvalidInput)?.to_owned();
+        let data = serde_json::to_string(&request)?;
+        let mut db = self.db.lock();
+        let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        {
+            let mut rows =
+                tx.prepare("SELECT output FROM jobs WHERE protocol='torrent' OR ?1='torrent'")?;
+            for other in rows.query_map([protocol], |r| r.get::<_, String>(0))? {
+                let other = other?;
+                if Path::new(&output).starts_with(&other) || Path::new(&other).starts_with(&output)
+                {
+                    return Err(Error::Conflict);
+                }
+            }
+        }
+        let changes = tx.execute(
+            "INSERT INTO jobs(protocol,output,request,priority,not_before,checksum)
+            VALUES(?1,?2,?3,?4,?5,?6) ON CONFLICT(output) DO NOTHING",
+            params![
+                protocol,
+                output,
+                data,
+                schedule.priority,
+                schedule.not_before,
+                Sha256::digest(data.as_bytes()).to_vec()
+            ],
+        )?;
+        if changes == 0 {
+            return Err(Error::Conflict);
+        }
+        let id = tx.last_insert_rowid();
+        tx.commit()?;
+        drop(db);
+        self.emit(id);
+        Ok(id)
+    }
+    pub fn status(&self, id: Id) -> Result<Job> {
+        self.db
+            .lock()
+            .query_row(
+                &format!("SELECT {COLUMNS} FROM jobs WHERE id=?1"),
+                [id],
+                job,
+            )
+            .optional()?
+            .ok_or(Error::Missing)
+    }
+    pub fn list(&self) -> Result<Vec<Job>> {
+        let db = self.db.lock();
+        let mut q = db.prepare(&format!(
+            "SELECT {COLUMNS} FROM jobs ORDER BY priority DESC,id"
+        ))?;
+        Ok(q.query_map([], job)?.collect::<rusqlite::Result<_>>()?)
+    }
+    pub fn stats(&self) -> Result<Stats> {
+        let rows = self.list()?;
+        Ok(Stats {
+            jobs: rows.len(),
+            active: rows.iter().filter(|r| r.active).count(),
+            complete: rows.iter().filter(|r| r.state == State::Complete).count(),
+            failed: rows.iter().filter(|r| r.state == State::Failed).count(),
+            downloaded: rows.iter().fold(0, |n, r| n.saturating_add(r.downloaded)),
+            uploaded: rows.iter().fold(0, |n, r| n.saturating_add(r.uploaded)),
+        })
+    }
+    fn changed(&self, id: Id, n: usize) -> Result<()> {
+        if n == 0 {
+            self.status(id)?;
+            return Err(Error::InvalidState);
+        }
+        self.emit(id);
+        Ok(())
+    }
+    pub fn schedule(&self, id: Id, s: Schedule) -> Result<()> {
+        let n=self.db.lock().execute("UPDATE jobs SET priority=?2,not_before=?3 WHERE id=?1 AND state IN ('queued','paused','failed')",params![id,s.priority,s.not_before])?;
+        self.changed(id, n)
+    }
+    pub fn pause(&self, id: Id) -> Result<()> {
+        let n = self.db.lock().execute(
+            "UPDATE jobs SET state='paused' WHERE id=?1 AND state IN ('queued','running','paused')",
+            [id],
+        )?;
+        self.changed(id, n)
+    }
+    pub fn resume(&self, id: Id) -> Result<()> {
+        let n=self.db.lock().execute("UPDATE jobs SET state='queued',error=NULL WHERE id=?1 AND state IN ('paused','failed','queued')",[id])?;
+        self.changed(id, n)
+    }
+    /// Terminal stop. Payload files are never deleted as a side effect.
+    pub fn cancel(&self, id: Id) -> Result<()> {
+        let n = self.db.lock().execute(
+            "UPDATE jobs SET state='cancelled',error=NULL WHERE id=?1 AND state!='complete'",
+            [id],
+        )?;
+        self.changed(id, n)
+    }
+    /// Forget an inactive job. Never unlink user files.
+    pub fn remove(&self, id: Id) -> Result<()> {
+        let n = self
+            .db
+            .lock()
+            .execute("DELETE FROM jobs WHERE id=?1 AND active=0", [id])?;
+        if n == 0 {
+            self.status(id)?;
+            return Err(Error::InvalidState);
+        }
+        let _ = self.events.send(Event::Removed(id));
+        Ok(())
+    }
+    fn request(&self, id: Id) -> Result<Request> {
+        let (data, checksum, protocol, output): (String, Vec<u8>, String, String) = self
+            .db
+            .lock()
+            .query_row(
+                "SELECT request,checksum,protocol,output FROM jobs WHERE id=?1",
+                [id],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .optional()?
+            .ok_or(Error::Missing)?;
+        if Sha256::digest(data.as_bytes())[..] != checksum {
+            return Err(Error::Corrupt);
+        }
+        let request: Request = serde_json::from_str(&data)?;
+        let path = Path::new(&output);
+        if path.is_symlink()
+            || path.parent().ok_or(Error::Corrupt)?.canonicalize()? != path.parent().unwrap()
+        {
+            return Err(Error::Conflict);
+        }
+        match request {
+            #[cfg(feature = "http")]
+            Request::Http(mut r) if protocol == "http" && r.output == path => {
+                r.state_dir = Some(self.dir.join(format!("http-{id}")));
+                Ok(Request::Http(r))
+            }
+            #[cfg(feature = "torrent")]
+            r @ Request::Torrent { .. }
+                if protocol == "torrent"
+                    && matches!(&r,Request::Torrent{output,..} if output==path) =>
+            {
+                Ok(r)
+            }
+            _ => Err(Error::Corrupt),
+        }
+    }
+}

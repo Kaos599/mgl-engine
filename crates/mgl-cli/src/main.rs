@@ -1,0 +1,347 @@
+use clap::{Args, Parser, Subcommand};
+use mgl_engine::{
+    CancellationToken, Engine, Error, Id, Request, Result, Schedule, State, http, torrent,
+};
+use serde_json::{Value, json};
+use std::{path::PathBuf, process::ExitCode};
+
+#[derive(Parser)]
+#[command(
+    version,
+    about = "Download files and torrents. Keep a worker open with 'mgl run --watch'."
+)]
+struct Cli {
+    /// Private local queue directory. Use the same directory for every client.
+    #[arg(long, env = "MGL_STATE_DIR", default_value = ".mgl", global = true)]
+    state_dir: PathBuf,
+    /// Write a single machine-readable JSON result.
+    #[arg(long, global = true)]
+    json: bool,
+    #[command(subcommand)]
+    command: Command,
+}
+#[derive(Args)]
+struct Common {
+    /// Commit to the queue without starting a worker.
+    #[arg(long)]
+    enqueue: bool,
+    #[arg(long, default_value_t = 0)]
+    priority: i32,
+    /// Earliest start time in Unix seconds.
+    #[arg(long, default_value_t = 0)]
+    not_before: u64,
+    /// Per-transfer bytes per second. Zero means unlimited.
+    #[arg(long, default_value_t = 0)]
+    limit: u32,
+}
+#[derive(Subcommand)]
+enum Command {
+    /// Download an HTTP(S) URL to a new file.
+    Download {
+        url: String,
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        #[arg(long,default_value_t=4,value_parser=clap::value_parser!(u32).range(1..=32))]
+        segments: u32,
+        #[arg(long)]
+        sha256: Option<String>,
+        #[arg(short = 'H', long)]
+        header: Vec<String>,
+        #[arg(long)]
+        proxy: Option<String>,
+        #[command(flatten)]
+        common: Common,
+    },
+    /// Add a .torrent file or magnet to its own destination directory.
+    Add {
+        source: String,
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+        #[arg(long, value_delimiter = ',')]
+        files: Option<Vec<usize>>,
+        #[arg(long, value_delimiter = ',')]
+        first: Vec<usize>,
+        #[arg(long)]
+        sequential: bool,
+        #[arg(long)]
+        seed: bool,
+        #[arg(long)]
+        private: bool,
+        #[arg(long)]
+        no_dht: bool,
+        #[arg(long)]
+        upload_limit: Option<u32>,
+        #[command(flatten)]
+        common: Common,
+    },
+    /// Recover interrupted work and drain ready jobs.
+    Run {
+        #[arg(long)]
+        watch: bool,
+    },
+    List,
+    Status {
+        id: Id,
+    },
+    Pause {
+        id: Id,
+    },
+    Resume {
+        id: Id,
+        #[arg(long)]
+        enqueue: bool,
+    },
+    Cancel {
+        id: Id,
+    },
+    Remove {
+        id: Id,
+    },
+    Verify {
+        id: Id,
+    },
+    Stats,
+    Config {
+        #[arg(long)]
+        parallelism: Option<u16>,
+        #[arg(long)]
+        download_bps: Option<u32>,
+        #[arg(long)]
+        upload_bps: Option<u32>,
+        #[arg(long)]
+        offline: Option<bool>,
+    },
+}
+async fn drive(e: &Engine, watch: bool) -> Result<bool> {
+    let stop = CancellationToken::new();
+    let token = stop.clone();
+    let handler = tokio::spawn(async move {
+        #[cfg(unix)]
+        {
+            use tokio::signal::unix::{SignalKind, signal};
+            if let Ok(mut term) = signal(SignalKind::terminate()) {
+                tokio::select! {_=tokio::signal::ctrl_c()=>{},_=term.recv()=>{}}
+                token.cancel();
+                return;
+            }
+        }
+        if tokio::signal::ctrl_c().await.is_ok() {
+            token.cancel();
+        }
+    });
+    let result = e.run(stop.clone(), watch).await;
+    handler.abort();
+    result?;
+    Ok(stop.is_cancelled())
+}
+fn default_file(url: &url::Url) -> PathBuf {
+    let name = url
+        .path_segments()
+        .and_then(|mut s| s.next_back())
+        .unwrap_or("");
+    if name.is_empty()
+        || name.starts_with('.')
+        || name.contains([':', '/', '\\'])
+        || name.len() > 200
+    {
+        "download.bin".into()
+    } else {
+        name.into()
+    }
+}
+async fn execute(cli: Cli) -> Result<(Value, u8)> {
+    let e = Engine::open(cli.state_dir)?;
+    let mut code = 0;
+    let (id, enqueue) = match cli.command {
+        Command::Download {
+            url,
+            output,
+            sha256,
+            segments,
+            header,
+            proxy,
+            common,
+        } => {
+            let parsed = url::Url::parse(&url).map_err(|_| Error::InvalidInput)?;
+            if !matches!(parsed.scheme(), "http" | "https")
+                || sha256
+                    .as_ref()
+                    .is_some_and(|s| s.len() != 64 || !s.bytes().all(|b| b.is_ascii_hexdigit()))
+            {
+                return Err(Error::InvalidInput);
+            }
+            let mut headers = std::collections::BTreeMap::new();
+            for line in header {
+                let (k, v) = line.split_once(':').ok_or(Error::InvalidInput)?;
+                headers.insert(k.trim().to_owned(), v.trim().to_owned());
+            }
+            let req = http::Request {
+                url,
+                output: output.unwrap_or_else(|| default_file(&parsed)),
+                segments,
+                sha256,
+                headers,
+                proxy,
+                limit_bps: common.limit.into(),
+                ..Default::default()
+            };
+            let id = e.enqueue(
+                Request::Http(req),
+                Schedule {
+                    priority: common.priority,
+                    not_before: common.not_before,
+                },
+            )?;
+            (id, common.enqueue)
+        }
+        Command::Add {
+            source,
+            output,
+            files,
+            first,
+            sequential,
+            seed,
+            private,
+            no_dht,
+            upload_limit,
+            common,
+        } => {
+            let options = torrent::Options {
+                only_files: files,
+                priority: first,
+                sequential,
+                seed,
+                private,
+                disable_dht: no_dht,
+                download_bps: common.limit,
+                upload_bps: upload_limit.unwrap_or_default(),
+                ..Default::default()
+            };
+            let output = output.unwrap_or_else(|| {
+                if source.to_ascii_lowercase().starts_with("magnet:") {
+                    "torrent-download".into()
+                } else {
+                    PathBuf::from(&source).with_extension("download")
+                }
+            });
+            let id = e.enqueue(
+                Request::Torrent {
+                    source,
+                    output,
+                    options,
+                },
+                Schedule {
+                    priority: common.priority,
+                    not_before: common.not_before,
+                },
+            )?;
+            (id, common.enqueue)
+        }
+        Command::Run { watch } => {
+            let interrupted = drive(&e, watch).await?;
+            let stats = e.stats()?;
+            return Ok((
+                json!(stats),
+                if interrupted {
+                    130
+                } else if stats.failed > 0 {
+                    1
+                } else {
+                    0
+                },
+            ));
+        }
+        Command::List => return Ok((json!(e.list()?), 0)),
+        Command::Status { id } => return Ok((json!(e.status(id)?), 0)),
+        Command::Stats => return Ok((json!(e.stats()?), 0)),
+        Command::Config {
+            parallelism,
+            download_bps,
+            upload_bps,
+            offline,
+        } => {
+            let mut c = e.config()?;
+            if let Some(n) = parallelism {
+                c.parallelism = n;
+            }
+            if let Some(n) = download_bps {
+                c.download_bps = n;
+            }
+            if let Some(n) = upload_bps {
+                c.upload_bps = n;
+            }
+            if let Some(v) = offline {
+                c.offline = v;
+            }
+            if parallelism.is_some()
+                || download_bps.is_some()
+                || upload_bps.is_some()
+                || offline.is_some()
+            {
+                e.configure(c)?;
+            }
+            return Ok((json!(c), 0));
+        }
+        Command::Pause { id } => {
+            e.pause(id)?;
+            (id, true)
+        }
+        Command::Resume { id, enqueue } => {
+            e.resume(id)?;
+            (id, enqueue)
+        }
+        Command::Cancel { id } => {
+            e.cancel(id)?;
+            (id, true)
+        }
+        Command::Remove { id } => {
+            e.remove(id)?;
+            return Ok((json!({"removed":id}), 0));
+        }
+        Command::Verify { id } => {
+            e.verify(id).await?;
+            return Ok((json!({"verified":id}), 0));
+        }
+    };
+    if !enqueue {
+        if !cli.json {
+            eprintln!("Job {id} queued");
+        }
+        match drive(&e, false).await {
+            Ok(true) => code = 130,
+            Ok(false) | Err(Error::Busy) => {}
+            Err(e) => return Err(e),
+        }
+    }
+    let job = e.status(id)?;
+    if job.state == State::Failed {
+        code = 1
+    }
+    Ok((json!(job), code))
+}
+
+#[tokio::main(worker_threads = 4)]
+async fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let compact = cli.json;
+    let (value, code) = match execute(cli).await {
+        Ok(result) => result,
+        Err(e) => {
+            let code = match e {
+                Error::Missing => 3,
+                Error::Busy | Error::Conflict | Error::InvalidState => 4,
+                Error::InvalidInput => 2,
+                _ => 1,
+            };
+            (json!({"error":e.code(),"message":e.to_string()}), code)
+        }
+    };
+    if compact {
+        println!("{value}");
+    } else if code == 0 {
+        println!("{}", serde_json::to_string_pretty(&value).unwrap());
+    } else {
+        eprintln!("{}", serde_json::to_string_pretty(&value).unwrap());
+    }
+    ExitCode::from(code)
+}
