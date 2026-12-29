@@ -7,6 +7,7 @@ description = "Persistent multi-protocol download scheduler"
 publish = false
 
 [features]
+android-boost = ["http", "mgl-http/android-boost"]
 default = ["http", "torrent"]
 http = ["dep:mgl-http"]
 torrent = ["dep:mgl-torrent"]

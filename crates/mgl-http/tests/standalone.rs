@@ -291,3 +291,11 @@ async fn live_writer_rejects_competing_writer_and_corrupt_restore_stays_intact()
     assert_eq!(std::fs::read(&store).unwrap(), b"{bad");
     discard(&r).unwrap();
 }
+
+#[cfg(all(target_os = "android", not(feature = "android-boost")))]
+#[test]
+fn routing_requires_the_explicit_android_adapter() {
+    mgl_http::boost::set_network(123);
+    assert!(!mgl_http::boost::network_on());
+    assert_eq!(mgl_http::boost::current_handle(), 0);
+}

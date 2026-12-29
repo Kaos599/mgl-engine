@@ -6,6 +6,7 @@ license = "GPL-3.0-only"
 description = "Maglev's resumable HTTP downloader and stream readers"
 
 [features]
+android-boost = []
 default = []
 hls = ["dep:aes", "dep:cbc"]
 dash = ["dep:roxmltree"]

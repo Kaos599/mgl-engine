@@ -190,6 +190,16 @@ static REG: LazyLock<Mutex<Registry>> = LazyLock::new(|| Mutex::new(Registry::de
 /// Kotlin's word on the mobile network: its handle, or 0 for none. Any change cancels every registered mobile
 /// connection before this returns, those still connecting included.
 pub fn set_network(handle: u64) {
+    // Never treat a requested Android network as the default route without the NDK adapter.
+    let handle = if cfg!(all(
+        target_os = "android",
+        not(feature = "android-boost"),
+        not(test)
+    )) {
+        0
+    } else {
+        handle
+    };
     let mut r = REG.lock();
     let changed = r.handle != handle;
     if handle == 0 || changed {
@@ -274,7 +284,7 @@ pub fn live_connections() -> usize {
 
 // ---- the mobile network, by handle ---------------------------------------------------------------------------------
 
-#[cfg(target_os = "android")]
+#[cfg(all(target_os = "android", feature = "android-boost"))]
 mod net {
     use std::ffi::CString;
     use std::io;
@@ -351,8 +361,8 @@ mod net {
     }
 }
 
-/// Off Android there is no mobile network to pick; the handle is only a token, so tests can drive the registry.
-#[cfg(not(target_os = "android"))]
+/// The test registry uses synthetic handles without an Android routing API.
+#[cfg(not(all(target_os = "android", feature = "android-boost")))]
 mod net {
     use std::io;
     use std::net::{SocketAddr, ToSocketAddrs};
