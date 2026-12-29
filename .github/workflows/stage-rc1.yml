@@ -1,0 +1,65 @@
+name: Stage verified Maglev RC 1 assets in the existing draft
+on:
+  push:
+    branches: [feature/stage-rc1]
+    paths: [.github/workflows/stage-rc1.yml]
+permissions:
+  actions: read
+  contents: write
+jobs:
+  stage:
+    if: github.repository == 'Kaos599/mgl-engine'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Verify exact archives and stage without publishing
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: Kaos599/mgl-engine
+        run: |
+          set -euo pipefail
+          check_draft() {
+            gh api "repos/$GH_REPO/releases/502840554" | jq -e '.draft and .prerelease and .tag_name=="v0.1.0-rc.1" and .target_commitish=="25e9144f59723cb93951ed09410e581b2fb31381"'
+          }
+          check_draft
+          mkdir files
+          cd files
+          cat > SHA256SUMS <<'HASHES'
+          8f1174ceeed70fbc48d5f66c9b9a2a2a18afc81bf1334623c1491895543db618  kaos599-maglev-darwin-arm64-0.1.0.tgz
+          66e9a993ee31e7896d23ae484ab68a9d816dbcbf32a7533ddf53d2042aed4b38  kaos599-maglev-darwin-x64-0.1.0.tgz
+          5a57e5e5a62698e40860ab16e0b8d6851d09493f9302296795babd5631913f0e  kaos599-maglev-linux-arm64-musl-0.1.0.tgz
+          13dbc3d599add25afed18c4019b962a9e889af5392316971a61e79f972909cd6  kaos599-maglev-linux-x64-musl-0.1.0.tgz
+          f5dcaa8c5d5ce245f686aa0914148b161d8695ef8b37812988630f41dfb13ec1  kaos599-maglev-win32-arm64-0.1.0.tgz
+          dca0d161b9dbeb638bbc5e9c274d6d0d5c59ff26b607c3013ac7109e7ce71f0e  kaos599-maglev-win32-x64-0.1.0.tgz
+          11f46c4b1c0622b755d1103cb77ca8bfabe86c76a19fffac5102a89c9b7b9fd8  maglev-darwin-arm64
+          42186a1fbbf4bb470dfb26188b1d349df169eae98f610b5e3b9fdb20d832a717  maglev-darwin-arm64.zip
+          6ee87489b935ee5fbb41691f2320a95b7b677f4fc8d1079c46bc44cb63b28226  maglev-darwin-x64
+          e450e40114d440597c85138d45a53cb981b5daa64ea38e6764be2e41c0b875e9  maglev-darwin-x64.zip
+          c41a3aa2ef1e9f283c595282b527c316775b885b8a9ae8af7d1e1172f70745e4  maglev-linux-arm64-musl
+          262db1b1e0d6a74225af7e8f7c4dcd952045dcb4640ca6ac38a89739ad3d45b2  maglev-linux-arm64-musl.zip
+          67f22b352ad38edf9e69a0188ed4b4136166f1bd9091d830eeef535bdf6f6982  maglev-linux-x64-musl
+          cfb53d9314834e7a97c4469b329ff7bce2ccd3c49a57a99fb1a17f538f30e053  maglev-linux-x64-musl.zip
+          f5b5dc090793b03649b4eda6723765aa0176e08a9836ce29d905f7ccf4c9d98e  maglev-win32-arm64.exe
+          ad19d8c0daceda7e4a347b313549c3fe5c4661e09315bb188da513ca3a20080c  maglev-win32-arm64.zip
+          b9ab76aeaaf16f3bae7c2d312d280c72f9eb8becea6695aa8bced08c4b8b6ccf  maglev-win32-x64.exe
+          29a644b1b11701c6cfe613a4d43c06aee85852061adbcc33c2a7f7a4fd9c2c00  maglev-win32-x64.zip
+          HASHES
+          stage() {
+            local name=$1 id=$2 exe=maglev ext=
+            if [[ $name == maglev-win32-* ]]; then exe=maglev.exe; ext=.exe; fi
+            gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > "$name.zip"
+            grep -F "  $name.zip" SHA256SUMS | sha256sum -c -
+            unzip -p "$name.zip" "$exe" > "$name$ext"
+            local pkg="kaos599-$name-0.1.0.tgz"
+            unzip -p "$name.zip" "$pkg" > "$pkg"
+          }
+          stage maglev-darwin-arm64 18168922737
+          stage maglev-darwin-x64 18170741226
+          stage maglev-linux-arm64-musl 18167129658
+          stage maglev-linux-x64-musl 18169687515
+          stage maglev-win32-arm64 18168268481
+          stage maglev-win32-x64 18167379430
+          sha256sum --strict -c SHA256SUMS
+          check_draft
+          gh release upload v0.1.0-rc.1 ./*
+          check_draft
