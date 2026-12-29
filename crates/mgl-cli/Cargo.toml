@@ -18,6 +18,9 @@ serde = "1"
 serde_json = "1"
 url = "2"
 
+[target.'cfg(all(unix, not(any(target_os = "android", target_os = "ios"))))'.dependencies]
+tempfile = "3"
+
 [dev-dependencies]
 tempfile = "3"
 tokio = { version = "1", features = ["process"] }

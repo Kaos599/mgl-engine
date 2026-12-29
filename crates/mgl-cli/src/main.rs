@@ -1,4 +1,6 @@
 mod search;
+#[cfg(all(unix, not(any(target_os = "android", target_os = "ios"))))]
+mod tui;
 use clap::{Args, Parser, Subcommand};
 use mgl_engine::{
     CancellationToken, Engine, Error, Id, Request, Result, Schedule, State, http, torrent,
@@ -37,6 +39,10 @@ struct Common {
 }
 #[derive(Subcommand)]
 enum Command {
+    /// Open the interactive terminal finder and download manager (Python 3.10+ with curses).
+    #[cfg(all(unix, not(any(target_os = "android", target_os = "ios"))))]
+    #[command(visible_alias = "ui")]
+    Tui(tui::Options),
     /// List built-in indexers, supported categories and default settings.
     Indexers {
         /// Include adult-only providers in the list.
@@ -193,6 +199,8 @@ async fn execute(cli: Cli) -> Result<(Value, u8)> {
     let mut code = 0;
     let (id, enqueue) = match cli.command {
         Command::Indexers { .. } => unreachable!(),
+        #[cfg(all(unix, not(any(target_os = "android", target_os = "ios"))))]
+        Command::Tui(_) => unreachable!(),
         Command::Search(args) => match search::execute(*args, &e).await? {
             search::Outcome::Report(value, code) => return Ok((value, code)),
             search::Outcome::Job(id, enqueue) => (id, enqueue),
@@ -376,6 +384,13 @@ async fn execute(cli: Cli) -> Result<(Value, u8)> {
 #[tokio::main(worker_threads = 4)]
 async fn main() -> ExitCode {
     let cli = Cli::parse();
+    #[cfg(all(unix, not(any(target_os = "android", target_os = "ios"))))]
+    if let Command::Tui(options) = &cli.command {
+        return tui::run(&cli, options).unwrap_or_else(|error| {
+            eprintln!("Could not open mgl tui. Check python3 and temporary storage ({error}).");
+            ExitCode::FAILURE
+        });
+    }
     let compact = cli.json;
     let (value, code) = match execute(cli).await {
         Ok(result) => result,

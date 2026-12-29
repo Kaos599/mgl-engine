@@ -10,4 +10,6 @@ A downloader can contact remote peers and arbitrary addresses provided by a call
 
 Search sends titles to eligible providers. Configure only trusted endpoints and proxies. User-supplied mirrors and Torznab URLs may reach private networks. Keep API keys in the environment or a host secret store. Search results are untrusted and can include private hashes. Selected private metainfo is stored in the queue record and may contain passkeys. Use a consistent worker version across clients. Older workers cannot read embedded private files. See [search privacy](docs/search.md).
 
+The terminal interface uses the same CLI. Search terms, signed URLs and magnets can appear in process arguments and terminal history. Run on a trusted host with a trusted Python installation and keep local torrent files unchanged until loaded. See [the terminal guide](docs/terminal.md).
+
 Supply an independently trusted SHA-256 for HTTP authenticity checks. Without one the engine records a digest after download for later drift detection. A torrent's piece hashes validate bytes against its metadata. Authenticate that metadata separately. Never execute downloaded content automatically.

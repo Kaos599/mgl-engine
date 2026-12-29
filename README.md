@@ -2,6 +2,13 @@
 
 MGL is a Rust library and command line client for resumable HTTP(S) and BitTorrent v1 downloads. It extracts the transfer drivers from [Maglev v1.8](https://github.com/Kaos599/Maglev/tree/v1.8). The engine runs independently of the Android application. This is a development build. See the [verification report](REPORT.md) for measured results and [PARITY.md](PARITY.md) for differences and integration limits.
 
+## Interactive terminal
+
+On Linux and macOS, run `mgl tui` with Python 3.10+ and curses. Search, paste
+a link or drop a local torrent path. Mark rows with Space, press D to review
+the batch and confirm with Enter. Tab opens transfers and ? shows the keys.
+See the [terminal guide](docs/terminal.md) for setup, indexers and worker controls.
+
 ## Try the CLI
 
 Build with current stable Rust, a native C/C++ toolchain, CMake and Perl. Cargo builds bundled SQLite and TLS dependencies. The development code is on `dev`. Clone that branch and build the CLI from source.

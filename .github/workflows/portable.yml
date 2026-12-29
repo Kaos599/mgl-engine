@@ -32,9 +32,14 @@ jobs:
           python3 scripts/soak.py target/debug/mgl --cycles 2
         if: matrix.os == 'ubuntu-latest'
       - uses: actions/setup-python@v6
-        if: matrix.os == 'ubuntu-latest'
+        if: runner.os == 'Linux' || runner.os == 'macOS'
         with:
           python-version: '3.12'
+      - name: Exercise the terminal client and its private local fixtures
+        if: runner.os == 'Linux' || runner.os == 'macOS'
+        env:
+          MGL_BIN: target/debug/mgl
+        run: python3 -m unittest discover -s ui -v
       - name: Check recovery and bounded seeding with a second BitTorrent implementation
         if: matrix.os == 'ubuntu-latest'
         run: |
