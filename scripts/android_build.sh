@@ -35,6 +35,7 @@ if not loads or any(a < 16384 or a & (a - 1) for a in loads):
 PYTHON
 fi
 if [[ $target == x86_64-linux-android ]]; then
-    "${ndk[@]}" test --locked -p mgl-http -p mgl-engine -p mgl-torrent \
-        --test standalone --test queue --test loopback --no-run --message-format=json > "$dir/tests.jsonl"
+    CARGO_TERM_COLOR=never "${ndk[@]}" test --locked -p mgl-http -p mgl-engine -p mgl-torrent \
+        --test standalone --test queue --test loopback --no-run 2>&1 | tee "$dir/tests.log"
+    python3 scripts/android_runtime.py --check-binaries
 fi

@@ -5,6 +5,7 @@ from pathlib import Path
 import re
 import shlex
 import subprocess
+import sys
 import threading
 import time
 
@@ -67,16 +68,38 @@ def exercise(directory, binaries, server):
         adb("reverse", "--remove", f"tcp:{device_port}")
 
 
+def linked_binaries(dest):
+    # cargo-ndk consumes Cargo's JSON events. Cargo versions place tests
+    # under either deps/ or build/<package>/<hash>/out/.
+    log = (dest / "tests.log").read_text()
+    binaries = {}
+    for name in ("standalone", "queue", "loopback"):
+        candidates = {path.resolve() for path in dest.rglob(f"{name}-*")
+                      if re.fullmatch(rf"{name}-[a-f0-9]+", path.name)
+                      and path.is_file()}
+        reported = {path for path in candidates if path.name in log}
+        selected = reported or candidates
+        if len(selected) != 1:
+            raise RuntimeError(f"Expected exactly one linked {name} test: {selected}")
+        binaries[name] = selected.pop()
+    binaries["mgl"] = dest / "mgl"
+    for path in binaries.values():
+        with path.open("rb") as stream:
+            header = stream.read(20)
+        if header[:6] != b"\x7fELF\x02\x01" or header[18:20] != b"\x3e\x00":
+            raise ValueError(f"Expected x86-64 ELF: {path}")
+        print(f"Using {path}", flush=True)
+    return binaries
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("Android lab requires Python assertions")
-    dest = Path("target/x86_64-linux-android/debug")
-    artifacts = [json.loads(line) for line in (dest / "tests.jsonl").read_text().splitlines()]
-    binaries = {a["target"]["name"]: a["executable"] for a in artifacts
-                if a.get("executable") and "test" in a["target"]["kind"]}
-    assert set(binaries) == {"standalone", "queue", "loopback"}, binaries
-    binaries["mgl"] = dest / "mgl"
-    assert adb("shell", "getprop", "ro.kernel.qemu") == "1"
+    binaries = linked_binaries(Path("target/x86_64-linux-android/debug"))
+    if sys.argv[1:] == ["--check-binaries"]:
+        sys.exit(0)
+    if not any(adb("shell", "getprop", prop) == "1" for prop in ("ro.kernel.qemu", "ro.boot.qemu")):
+        sys.exit("Use a disposable Android emulator")
     root = adb("shell", "mktemp", "-d", "/data/local/tmp/mgl.XXXXXXXX")
     if not re.fullmatch(r"/data/local/tmp/mgl\.[A-Za-z0-9]{8}", root):
         raise ValueError(root)
