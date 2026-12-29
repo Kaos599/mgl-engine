@@ -72,6 +72,9 @@ function notices(target) {
       }
     }
   }
+  if (values['runtime-notices']) {
+    lines.push('', '---- Additional runtime notices ----', readFileSync(values['runtime-notices'], 'utf8'));
+  }
   return lines.join('\n') + '\n';
 }
 
@@ -136,6 +139,7 @@ function pack(name, binary, revision) {
 }
 
 const { values } = parseArgs({ options: {
+  'runtime-notices': { type: 'string' },
   binary: { type: 'string', multiple: true }, smoke: { type: 'boolean' },
 } });
 if (!values.binary?.length) throw new Error('Pass --binary linux-x64-gnu=/path/to/maglev [--smoke]');

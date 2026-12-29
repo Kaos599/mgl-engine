@@ -22,7 +22,7 @@ pub(crate) use prefs::{Changes, preferences};
 use prefs::{Prefs, SETTINGS};
 use std::{
     collections::{BTreeSet, HashMap},
-    io::{self, IsTerminal},
+    io::{self, IsTerminal, Write},
     path::PathBuf,
     process::ExitCode,
     sync::Arc,
@@ -691,6 +691,13 @@ impl App {
                     Mode::Category => self.category = CATEGORIES[self.menu],
                     _ => {}
                 }
+                // A change of providers invalidates results. Never rerun the
+                // previous title against a different set via a filter shortcut.
+                if self.mode != Mode::Suggestions && self.reply.is_none() {
+                    self.invalidate();
+                    self.edit(Mode::Query, self.query.clone());
+                    return Ok(());
+                }
                 self.mode = Mode::List;
                 self.find(1)?;
             }
@@ -887,7 +894,7 @@ impl App {
         if modifiers.contains(KeyModifiers::CONTROL) {
             match k {
                 Key::Char('c') => self.quit = true,
-                Key::Char('u') => self.editor = Editor::default(),
+                Key::Char('u') if self.mode.editing() => self.editor = Editor::default(),
                 Key::Char('p') if self.mode == Mode::Filename => {
                     let d = &mut self.drafts[0];
                     if !d.http && d.selection.is_none() {
@@ -1039,14 +1046,15 @@ fn interact(app: &mut App, stop: mgl_engine::CancellationToken) -> io::Result<()
 }
 pub(super) async fn run(cli: &super::Cli, options: &Options) -> io::Result<ExitCode> {
     if cli.json {
-        println!(
-            "{}",
-            serde_json::json!({"error":"invalid_input","message":"Use describe for noninteractive commands."})
-        );
-        return Ok(ExitCode::from(2));
+        return Ok(super::usage_error(
+            "Use describe for noninteractive commands.",
+        ));
     }
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
-        eprintln!("Use an interactive terminal or maglev --json describe.");
+        let _ = writeln!(
+            io::stderr(),
+            "Use an interactive terminal or maglev --json describe."
+        );
         return Ok(ExitCode::from(2));
     }
     let downloads = options

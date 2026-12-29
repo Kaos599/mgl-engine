@@ -4,7 +4,7 @@ Search indexes, queue magnet links, resume interrupted downloads and verify file
 
 ![Maglev terminal search with a high-speed train and skyline](docs/images/maglev.png)
 
-[Terminal shortcuts](docs/terminal.md) · [Agent workflows](docs/agents.md) · [Indexer search](docs/search.md) · [npm and Bun](npm/README.md) · [Rust SDK](#embed-in-rust)
+[Terminal shortcuts](docs/terminal.md) · [Agent workflows](docs/agents.md) · [Indexer search](docs/search.md) · [npm and Bun](npm/README.md) · [Rust SDK](#embed-in-rust) · [Validation matrix](docs/validation.md)
 
 ## Install Maglev
 

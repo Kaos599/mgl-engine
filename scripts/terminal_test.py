@@ -150,11 +150,11 @@ class Terminal(unittest.TestCase):
         self.assertNotIn(KEY.encode(), result.stdout + result.stderr)
         return json.loads(result.stdout)
 
-    def launch(self, *args):
+    def launch(self, *args, rows=ROWS, cols=COLS):
         self.master, slave = pty.openpty()
         self.addCleanup(os.close, self.master)
         self.addCleanup(os.close, slave)
-        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", ROWS, COLS, 0, 0))
+        fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", rows, cols, 0, 0))
         before = termios.tcgetattr(slave)
         self.screen = Screen()
         self.output = bytearray()
@@ -199,6 +199,35 @@ class Terminal(unittest.TestCase):
     def quit(self):
         self.send("q")
         self.wait("clean terminal exit", lambda: self.child.poll() is not None)
+
+    def test_documented_command_inventory(self):
+        matrix = (Path(__file__).resolve().parents[1] / "docs/validation.md").read_text(encoding="utf-8")
+        rows = dict(re.findall(r"^\| `(\w+)` \| ([^|]*)\|", matrix, re.MULTILINE))
+        contract = self.cli("describe")
+        self.assertEqual(set(rows), {cmd["name"] for cmd in contract["commands"]})
+        for cmd in contract["commands"]:
+            name = cmd["name"]
+            with self.subTest(command=name):
+                row = rows[name]
+                documented = set(re.findall(r"(?<!\w)--?[\w-]+", row))
+                options = {flag for arg in cmd["arguments"] for flag in (arg["flag"], arg["short"])
+                           if flag and flag not in ("--json", "--state-dir")}
+                self.assertEqual(documented, options)
+                for alias in cmd["aliases"]:
+                    self.assertIn(f"`{alias}`", row)
+                for arg in cmd["arguments"]:
+                    if arg["position"] is not None:
+                        self.assertIn(arg["name"].upper(), row)
+                help_text = subprocess.check_output([BIN, "help", name], env=self.env,
+                                                    cwd=self.root, timeout=15, text=True)
+                self.assertIn(f"maglev {name}", help_text)
+        providers = self.cli("indexers")
+        complete = self.cli("indexers", "--adult")
+        self.assertEqual(providers, [p for p in complete if not p["adult"]])
+        self.assertEqual(len({p["id"] for p in complete}), len(complete))
+        self.assertEqual(self.cli("preferences", "--reset")["indexers"],
+                         [p["id"] for p in providers if p["enabled_by_default"]])
+        self.assertEqual(self.origin.paths, [])
 
     def test_default_launch_settings_and_local_media(self):
         self.launch()
@@ -297,6 +326,121 @@ class Terminal(unittest.TestCase):
         self.assertIn("local example", [Path(j["output"]).name for j in self.cli("list")])
         self.assertEqual(self.origin.paths, ["/api"])
         self.quit()
+
+    def test_settings_and_media_across_processes(self):
+        self.launch("ui", "--external-worker")
+        self.send("\x1b[Z")
+        self.expect("Parallel downloads")
+        for index, (command, key, value) in enumerate([
+            ("config", "parallelism", 3),
+            ("config", "download_bps", 123457),
+            ("config", "upload_bps", 100003),
+            ("config", "offline", True),
+            ("preferences", "segments", 7),
+            ("preferences", "seed", True),
+            ("preferences", "private", True),
+            ("preferences", "limit", 12),
+            ("preferences", "timeout", 13),
+            ("preferences", "include_dead", True),
+            ("preferences", "motion", False),
+        ]):
+            with self.subTest(key=key):
+                self.send(("j" if index else "") + (" " if isinstance(value, bool) else f"\r\x15{value}\r"))
+                self.wait(key, lambda: self.cli(command)[key] == value)
+        self.send("j\r")
+        self.expect("Only enabled indexers")
+        self.send("d")
+        self.expect("6 enabled")
+        self.assertEqual(len(self.cli("preferences")["indexers"]), 6)
+        self.send("m")
+        self.paste(self.base + "/unknown")
+        self.expect("No MIME type supplied")
+        self.send("h")
+        self.paste("application/dash+xml")
+        self.expect("DASH playlist")
+        self.send("d")
+        self.expect("7 segments")
+        self.send("\x13")
+        self.paste("abc")
+        self.expect("64-digit SHA-256")
+        self.send("\x1b")
+        self.expect("Download file")
+        self.send("\x1b")
+        self.expect("DASH playlist")
+        self.quit()
+        self.assertEqual(self.origin.paths, [])
+        self.assertFalse(self.cli("preferences")["motion"])
+        self.assertEqual(self.cli("config")["download_bps"], 123457)
+        self.assertEqual(self.cli("list"), [])
+
+    def test_shortcuts_and_single_result(self):
+        self.launch("tui", "--external-worker")
+        self.send("\r")
+        # Wait for the bottom of this frame. Its title arrives before
+        # the previous search hint is erased in a split PTY read.
+        self.expect("Uses your selected indexers.")
+        self.send("\x1b")
+        self.expect("Search or browse")
+        self.paste("sample")
+        self.expect("Sample a")
+        self.send("s\x1b[F\r")
+        self.expect("Name  ·")
+        self.expect("Sample b")
+        self.send("c\x1b[B\r")
+        self.expect("Movies  ·")
+        self.expect("Sample a")
+        self.send("\r")
+        self.expect("Download folder")
+        self.assertEqual(self.cli("list"), [])
+        self.send("\r")
+        self.expect("1 added.")
+        self.send("\r")
+        self.expect("Paused")
+        self.send("\r")
+        self.expect("Resume · job #1 succeeded")
+        self.send("x")
+        self.expect("Cancel transfer #1?")
+        self.send("n")
+        self.expect("Queued")
+        self.assertEqual(self.cli("status", "1")["state"], "queued")
+        self.send("w")
+        self.expect("External worker mode")
+        self.send("xY")
+        self.expect("Cancelled")
+        self.send("dy")
+        self.expect("No transfers")
+        self.assertEqual(self.cli("list"), [])
+        self.quit()
+
+    def test_minimum_window_keyboard_worker_and_recovery(self):
+        path = self.downloads / "payload.bin"
+        self.cli("download", self.base + "/payload.bin", "--output", path, "--enqueue",
+                 "--sha256", hashlib.sha256(BODY).hexdigest())
+        self.launch("tui", "--downloads", self.downloads, "--no-motion", rows=16, cols=46)
+        self.send("\x1bOP")
+        self.expect("Keyboard guide")
+        self.send("\x1b[B" * 10)
+        self.expect("Quit list / quit now")
+        self.send("\x1b[A" * 10)
+        self.expect("Next / previous tab")
+        self.send("\x1bOP\t")
+        self.expect("Worker idle")
+        self.send("\x1b[C")
+        self.expect("Only enabled indexers")
+        self.send("\x1b[D")
+        self.expect("Worker idle")
+        self.assertEqual(self.origin.paths, [])
+        self.send("W")
+        self.expect("Worker running")
+        self.wait("active HTTP transfer", self.origin.started.is_set)
+        self.send("\x03")
+        self.wait("Ctrl+C exit", lambda: self.child.poll() is not None)
+        row, = self.cli("list")
+        self.assertEqual((row["state"], row["active"]), ("queued", False))
+        self.origin.release.set()
+        self.assertEqual(self.cli("run")["complete"], 1)
+        self.assertEqual(path.read_bytes(), BODY)
+        self.assertEqual(self.cli("verify", "1"), {"verified": 1})
 
     def test_http_pause_resume_verify(self):
         self.launch("tui", "--downloads", self.downloads, "--no-motion")

@@ -88,3 +88,24 @@ After a release exists in the registry, users of that platform can install
 by package name. For example, the GNU/Linux x86-64 commands would be
 `npm install -g @kaos599/maglev-linux-x64-gnu` or
 `bun add -g @kaos599/maglev-linux-x64-gnu`.
+
+## Static GNU/Linux x86-64 build
+
+The ordinary release command can link against system libraries. For a
+self-contained Linux x86-64 artifact, run the following on a matching
+GNU/Linux build host with static development libraries available.
+
+```sh
+cargo rustc --locked -p mgl-cli --bin maglev --release -- -C target-feature=+crt-static
+file target/release/maglev
+readelf -ldW target/release/maglev
+```
+
+Check for static PIE and the absence of INTERP and NEEDED entries. The
+package target remains `linux-x64-gnu`. Run the same CLI, PTY and recovery
+tests on the exact resulting executable. To append build-specific copyright,
+license and source information to THIRD_PARTY.txt, pass
+`--runtime-notices /path/to/runtime-notices.txt` to the packaging command.
+Use a separate invocation for each distinct runtime. Record the C library
+version, source package and build flags. Verify redistribution and relinking
+requirements for all statically linked components before any publication.
