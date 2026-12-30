@@ -6,51 +6,23 @@
 
 ## Bun or npm
 
-Pick your operating system and copy **one** command. Run it from any directory. Each command downloads the package directly from the [GitHub prerelease](https://github.com/Kaos599/mgl-engine/releases/tag/v0.1.0-rc.1) and installs the native `maglev` command. No npm registry package has been published. Use a native x64 or Arm64 build of your package manager.
-
-### macOS · Apple Silicon and Intel
-
-**Bun**
-
-```sh
-bun add -g --ignore-scripts "https://github.com/Kaos599/mgl-engine/releases/download/v0.1.0-rc.1/kaos599-maglev-darwin-$(bun -p 'process.arch')-0.1.0.tgz"
-```
+Choose **one** command. On macOS, Windows and Linux (including Debian), your package manager selects the x64 or Arm64 binary automatically.
 
 **npm**
 
 ```sh
-npm install -g --ignore-scripts "https://github.com/Kaos599/mgl-engine/releases/download/v0.1.0-rc.1/kaos599-maglev-darwin-$(node -p 'process.arch')-0.1.0.tgz"
+npm install -g @kaos599/maglev
 ```
-
-### Linux · x64 and Arm64
 
 **Bun**
 
 ```sh
-bun add -g --ignore-scripts "https://github.com/Kaos599/mgl-engine/releases/download/v0.1.0-rc.1/kaos599-maglev-linux-$(bun -p 'process.arch')-musl-0.1.0.tgz"
+bun add -g @kaos599/maglev
 ```
 
-**npm**
+Run `maglev --version` to check the installation, then `maglev` to start. The [launcher](https://www.npmjs.com/package/@kaos599/maglev) needs Node.js on your PATH, even with Bun. Keep optional dependencies enabled.
 
-```sh
-npm install -g --ignore-scripts "https://github.com/Kaos599/mgl-engine/releases/download/v0.1.0-rc.1/kaos599-maglev-linux-$(node -p 'process.arch')-musl-0.1.0.tgz"
-```
-
-### Windows PowerShell · x64 and Arm64
-
-**Bun**
-
-```powershell
-bun add -g --ignore-scripts "https://github.com/Kaos599/mgl-engine/releases/download/v0.1.0-rc.1/kaos599-maglev-win32-$(bun -p 'process.arch')-0.1.0.tgz"
-```
-
-**npm**
-
-```powershell
-npm install -g --ignore-scripts "https://github.com/Kaos599/mgl-engine/releases/download/v0.1.0-rc.1/kaos599-maglev-win32-$(node -p 'process.arch')-0.1.0.tgz"
-```
-
-Now run `maglev --version`. Expect `maglev 0.1.0`. Run `maglev` to open the terminal interface.
+Without Node.js, use the [standalone installer](../README.md#standalone-installer-without-nodejs) or [download a ZIP](#standalone-downloads).
 
 ## Standalone downloads
 
@@ -76,10 +48,11 @@ Press **F2** to choose search providers before submitting a title. Press **F1** 
 
 | Symptom | What to do |
 | --- | --- |
-| `ENOENT extracting tarball` | A path beginning with `./` looks in your current directory. Use the [URL command](#bun-or-npm) for your OS instead. If installing offline, extract the ZIP first and supply the actual path to the `.tgz` inside it. |
+| `ENOENT extracting tarball` | A path beginning with `./` looks in your current directory. Use the [package name](#bun-or-npm) instead. If installing offline, extract the ZIP first and supply the actual path to the `.tgz` inside it. |
 | `command not found: maglev` | First check that installation succeeded. The Unix installer prints its destination. Run `"$HOME/.local/bin/maglev"` directly or add `export PATH="$HOME/.local/bin:$PATH"` to `~/.zshrc` or `~/.bashrc` and reopen Terminal. If you already use `~/bin`, check the printed destination. |
 | Bun or npm finished but the command is missing | For Bun, put the folder from `bun pm bin -g` on PATH. For npm, use `npm prefix -g` on Windows or its `bin` subdirectory on Unix. Open a new terminal. |
-| `Exec format error` or `EBADPLATFORM` | Choose your OS again. Bun can accept the wrong architecture. On Apple Silicon use native Arm64 tools outside Rosetta. |
+| `Missing @kaos599/maglev-…` | Reinstall with optional dependencies enabled. With npm, run `npm install -g --include=optional @kaos599/maglev`. |
+| `Exec format error` or `EBADPLATFORM` | Check that Node.js and your package manager use the same CPU architecture. On Apple Silicon use native Arm64 tools outside Rosetta. |
 | Checksum mismatch | Stop. Check the exact release and filename. Discard the failed download and retrieve it again from the linked release. |
 
 ## Upgrade or remove
@@ -87,5 +60,5 @@ Press **F2** to choose search providers before submitting a title. Press **F1** 
 Use the same method you used to install Maglev. Keep your `.mgl` directory and downloads. Shut down any running worker before replacing the executable.
 
 - **Standalone installer** · Rerunning the same version is safe. For another version, move the installed executable aside, run the new installer and check `maglev --version`. Restore the old file if needed. To uninstall, remove only the executable at the printed path. On Windows the path is `%LOCALAPPDATA%\Maglev\bin\maglev.exe`. Remove the Maglev bin entry from your user PATH if unused.
-- **Bun or npm** · Find the installed name with `bun pm ls -g` or `npm list -g --depth=0`. Run `bun remove -g PACKAGE` or `npm uninstall -g PACKAGE`, replacing `PACKAGE` with the full scoped name, such as `@kaos599/maglev-darwin-arm64`. For an upgrade, install the new version using its release URL.
+- **Bun or npm** · Upgrade with `npm install -g @kaos599/maglev@latest` or `bun add -g @kaos599/maglev@latest`. Remove with `npm uninstall -g @kaos599/maglev` or `bun remove -g @kaos599/maglev`. If you installed a platform package directly, use its full name to remove it first.
 - **Extracted ZIP** · Remove the extracted executable. Keep any queue or downloads stored alongside it.
