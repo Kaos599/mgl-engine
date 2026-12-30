@@ -1,10 +1,10 @@
 # Shipping Maglev with npm and Bun
 
-Maglev distributes one native binary per OS and architecture. Each package installs the command `maglev`. Bun consumes the same npm registry package. There is no second registry upload, postinstall download, JavaScript launcher or Rust build on the user's machine.
+For [normal installs](../docs/install.md#bun-or-npm), npm and Bun install `@kaos599/maglev` and select one matching native package. The launcher runs under Node.js. The six native packages below can also run directly without Node.js. Verify all six at the same version before publishing the launcher.
 
 ## Pick the package
 
-| System | Rust target | Public package name after approval |
+| System | Rust target | Native package name |
 | --- | --- | --- |
 | macOS on Apple Silicon | aarch64-apple-darwin | @kaos599/maglev-darwin-arm64 |
 | macOS on Intel | x86_64-apple-darwin | @kaos599/maglev-darwin-x64 |

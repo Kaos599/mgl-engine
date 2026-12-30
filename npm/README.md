@@ -15,8 +15,23 @@ On Linux and macOS run `chmod +x maglev` and `./maglev --version`. In PowerShell
 
 ## Install with npm or Bun
 
-Check your installer architecture with `node -p "process.platform + '-' + process.arch"` or `bun -e "console.log(process.platform + '-' + process.arch)"`. For `linux-x64` or `linux-arm64` add `-musl` to the package suffix. For `darwin` and `win32` use the reported suffix unchanged. Bun can accept an incompatible architecture. Confirm with `maglev --version` after installation.
+Choose **one** command. On macOS, Windows and Linux (including Debian), your package manager selects the x64 or Arm64 binary automatically.
 
+**npm**
+
+```sh
+npm install -g @kaos599/maglev
+```
+
+**Bun**
+
+```sh
+bun add -g @kaos599/maglev
+```
+
+Run `maglev --version` to check the installation, then `maglev` to start. The [launcher](https://www.npmjs.com/package/@kaos599/maglev) needs Node.js on your PATH, even with Bun. Keep optional dependencies enabled.
+
+## Install a downloaded native package offline
 
 This package targets `x86_64-unknown-linux-musl`. Use the tarball that matches
 your system. In the directory containing the verified download, choose one
