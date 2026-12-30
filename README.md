@@ -26,6 +26,26 @@ Anyone can use it to build applications with resumable HTTP downloads, BitTorren
 
 ## Install Maglev
 
+### npm or Bun
+
+Choose **one** command. On macOS, Windows and Linux (including Debian), your package manager selects the x64 or Arm64 binary automatically.
+
+**npm**
+
+```sh
+npm install -g @kaos599/maglev
+```
+
+**Bun**
+
+```sh
+bun add -g @kaos599/maglev
+```
+
+Run `maglev --version` to check the installation, then `maglev` to start. The [launcher](https://www.npmjs.com/package/@kaos599/maglev) needs Node.js on your PATH, even with Bun. Keep optional dependencies enabled.
+
+### Standalone installer without Node.js
+
 **Choose your terminal and paste one block.** The installer detects your CPU, verifies the download and installs [Maglev 0.1.0 RC 1](https://github.com/Kaos599/mgl-engine/releases/tag/v0.1.0-rc.1) for your user. No admin access, GitHub login, Node.js, Python or Rust required.
 
 **macOS or Linux** · Terminal, zsh or bash
